@@ -111,6 +111,7 @@ const ACTIONS: Record<string, string> = {
   "parametres.retention_audit": "a changé la durée du journal",
   "export.csv": "a exporté les présences (CSV)",
   "export.audit": "a exporté le journal (CSV)",
+  "export.membres": "a exporté l'annuaire des membres",
 };
 
 /** La phrase d'une action, ou son code rendu lisible (`foo.bar_baz` → « foo · bar baz »). */

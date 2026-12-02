@@ -97,6 +97,10 @@ const LIGNE_COCHEE =
   "tel:rounded-xl tel:has-[[data-case-selection]:checked]:bg-primaire-doux tel:has-[[data-case-selection]:checked]:ring-2 tel:has-[[data-case-selection]:checked]:ring-inset tel:has-[[data-case-selection]:checked]:ring-primaire";
 
 /** La puce de la légende, aux couleurs pleines des pastilles (`Pastille`). */
+/** Les deux boutons d'export : secondaires (ils ne modifient rien), cible tactile de 48 px. */
+const CLASSE_EXPORT =
+  "inline-flex min-h-12 items-center gap-2 rounded-xl border-2 border-bordure bg-surface px-5 font-semibold no-underline";
+
 const PUCE_LIEN: Record<TonLien, string> = { vert: "bg-vert", ocre: "bg-ocre", rouge: "bg-rouge", neutre: "bg-texte-secondaire/40" };
 
 export default async function PageMembres({ searchParams }: Props) {
@@ -477,6 +481,23 @@ export default async function PageMembres({ searchParams }: Props) {
             }
           />
         )}
+      </div>
+
+      {/*
+        **Exporter l'annuaire** : « Exporter la liste… » mène à la page où l'on coche les colonnes du
+        CSV (`/admin/membres/export`) ; « Exporter les adresses email » télécharge tout de suite les
+        adresses des comptes actifs, une par ligne, à coller en « Cci » — un lien `download`, pas un
+        `Link`, pour ne pas précharger une route qui écrit au journal.
+      */}
+      <div className="flex flex-wrap gap-3">
+        <Link href="/admin/membres/export" className={CLASSE_EXPORT}>
+          <Icone nom="telecharger" />
+          Exporter la liste…
+        </Link>
+        <a href="/api/export/membres?format=adresses" download className={CLASSE_EXPORT}>
+          <Icone nom="telecharger" />
+          Exporter les adresses email
+        </a>
       </div>
 
       {/*

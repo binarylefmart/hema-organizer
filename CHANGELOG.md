@@ -2,6 +2,17 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.92.0
+
+### Nouveautés
+
+- **membres** : choix des colonnes de l'export, taux de présence et désistements
+- **membres** : export de l'annuaire en CSV et liste des adresses email
+
+### Autres changements
+
+- état v0.92.0
+
 ## 0.91.0
 
 ### Nouveautés
