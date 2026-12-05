@@ -32,6 +32,8 @@ export const COMPTES = {
   admin3: "foxtrot06@club.test",
   /** Administrateur nominatif (entre par lien ; l'administration technique demande le compte du bureau) */
   adminNominatif: "delta@club.test",
+  /** Membre du **groupe Bureau** de l'association (écrit depuis la page Bureau ; ni admin ni instructeur) */
+  bureau: "alpha@club.test",
   /** Instructeur (accès par lien personnel) */
   instructeur: "charlie@club.test",
   /** Membre (sans droit de gestion) dont le lien a déjà servi */

@@ -102,6 +102,9 @@ export const TYPES_NOTIFICATION = [
   "planning_modifie",
   "atelier_statut",
   "evenement_nouveau",
+  "message_bureau",
+  "reponse_bureau",
+  "bureau_suppression",
   "periode_suivante",
   "periode_non_activee",
 ] as const;
@@ -142,6 +145,15 @@ export const CANAUX_PAR_NOTIFICATION: Record<TypeNotification, readonly Canal[]>
   // Le site du club, si : un stage annoncé au club a vocation à être vu, et l'annonce est déjà
   // publique (elle a sa page de partage).
   evenement_nouveau: ["email", "push", "discord", "telegram", "api"],
+  // Message du Bureau (`/bureau`) : email et téléphone à chaque destinataire ; sur les salons
+  // **seulement quand il s'adresse à tout le club** (un message à trois personnes choisies n'a rien à
+  // faire dans un salon). Jamais le site du club : il peut porter des documents internes.
+  message_bureau: ["email", "push", "discord", "telegram"],
+  // Réponse d'un membre à un message du Bureau : elle nomme son auteur, et ne s'adresse qu'à
+  // l'encadrement — email et téléphone, jamais un salon.
+  reponse_bureau: ["email", "push"],
+  // Archives du Bureau bientôt effacées : un rappel à l'encadrement, pour copier sur le Drive.
+  bureau_suppression: ["email", "push"],
   // Affaire de bureau : la période suivante se crée entre administrateurs. Rien sur le salon —
   // annoncer au club qu'il n'a pas de trimestre après le 31 décembre n'aide personne.
   periode_suivante: ["email", "push"],
@@ -185,6 +197,10 @@ export const RAISON_API_EXCLUE: Partial<Record<TypeNotification, string>> = {
   planning_modifie:
     "Ce message nomme qui a modifié le programme et qui encadre chaque élément, à l'intention des seuls instructeurs du club. Le programme publiable sort déjà avec le cours, sans aucun nom.",
   atelier_statut: "Réponse à une proposition : le message nomme son auteur et répond à son écrit. Il n'a rien à faire sur une page publique.",
+  message_bureau:
+    "Un message du Bureau s'adresse aux gens du club, souvent avec des documents internes, et peut ne viser que quelques personnes choisies. Il ne sort pas du club.",
+  reponse_bureau: "Ce message nomme le membre qui a répondu et cite sa réponse, à l'intention du seul bureau de l'association. Aucun nom ne sort du club.",
+  bureau_suppression: "Un rappel interne au bureau de l'association, sur des messages et des documents du club qui ne sortent pas de l'application.",
   periode_suivante: "Affaire de bureau : « le trimestre suivant n'existe pas encore » est un oubli d'administrateur, pas une information pour les visiteurs du site.",
   periode_non_activee: "Même famille, même raison : « personne n'a appuyé sur Activer » ne regarde que le bureau.",
 };
@@ -212,6 +228,9 @@ export const COUPLES_EMIS: Record<TypeNotification, readonly Canal[]> = {
   planning_modifie: ["email", "push"],
   atelier_statut: ["email", "push"],
   evenement_nouveau: ["email", "push", "discord", "telegram", "api"],
+  message_bureau: ["email", "push", "discord", "telegram"],
+  reponse_bureau: ["email", "push"],
+  bureau_suppression: ["email", "push"],
   periode_suivante: ["email", "push"],
   periode_non_activee: ["email", "push"],
 };
@@ -284,6 +303,18 @@ export const DESCRIPTIONS: Record<TypeNotification, DescriptionNotification> = {
   evenement_nouveau: {
     titre: "Nouvel événement",
     quand: "Quand un événement est publié (stage, tournoi, démonstration), aux membres des périodes actives, et sur le salon Discord. Une seule fois par événement.",
+  },
+  message_bureau: {
+    titre: "Message du Bureau",
+    quand: "Quand le bureau de l'association envoie un message ou des documents depuis la page Bureau, aux personnes choisies (ou à tout le club). Sur les salons Discord et Telegram seulement quand il s'adresse à tout le club, et sans les documents, qui restent dans l'application.",
+  },
+  reponse_bureau: {
+    titre: "Réponse à un message du Bureau",
+    quand: "À l'auteur du message et au bureau de l'association — sauf à qui répond —, quand un membre répond à un message du Bureau dont l'auteur a ouvert les réponses. Jamais sur les salons : le message nomme quelqu'un.",
+  },
+  bureau_suppression: {
+    titre: "Archives et espace du Bureau",
+    quand: "Un mois, deux semaines, une semaine puis la veille de l'effacement automatique de messages et documents archivés du Bureau, au bureau de l'association, avec le lien du Drive du club pour copier ce qui doit être gardé ; et quand l'espace des documents atteint 80 % puis 95 % de sa limite, ou que le serveur manque de place.",
   },
   periode_suivante: {
     titre: "Période suivante à créer",
@@ -437,6 +468,10 @@ export const RAISON_ROUTAGE_FIXE: Partial<Record<TypeNotification, string>> = {
     "Elle nomme qui a modifié le programme et qui encadre chaque élément, et ne vise que les instructeurs du club : la liste du club n'a pas à suivre les retouches du programme au fil de l'eau.",
   atelier_statut:
     "Réponse à une proposition : le message nomme son auteur et répond à son écrit. Le publier sur une liste, c'est afficher le refus d'une idée devant tout le club.",
+  message_bureau:
+    "Il peut ne viser que quelques personnes choisies, et il mène à des documents réservés aux gens du club : chacun le reçoit à son nom, jamais sur une adresse partagée.",
+  reponse_bureau: "Elle nomme le membre qui répond et ne vise que le bureau de l'association : sur la liste du club, ce serait publier la réponse de quelqu'un devant tout le monde.",
+  bureau_suppression: "Un rappel au bureau de l'association seulement : la liste du club n'a pas à suivre le ménage des archives.",
   periode_suivante: "Affaire de bureau : deux ou trois destinataires. Une liste n'économiserait rien et noierait le club sous des rappels qui ne le regardent pas.",
   periode_non_activee: "Même famille, même raison : « personne n'a appuyé sur Activer » est un oubli de bureau, pas une nouvelle du club.",
 };
@@ -513,6 +548,9 @@ export function preferencesDefaut(): PreferencesNotifications {
       planning_modifie: { email: true, push: true },
       atelier_statut: { email: true, push: true },
       evenement_nouveau: { email: true, push: true, discord: true, telegram: true, api: false },
+      message_bureau: { email: true, push: true, discord: true, telegram: true },
+      reponse_bureau: { email: true, push: true },
+      bureau_suppression: { email: true, push: true },
       periode_suivante: { email: true, push: true },
       periode_non_activee: { email: true, push: true },
     },

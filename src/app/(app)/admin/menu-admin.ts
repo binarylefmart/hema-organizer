@@ -55,6 +55,8 @@ export const GROUPES_ADMIN: readonly GroupeAdmin[] = [
       // l'installation et revu rarement, mais c'est ce qui donne son visage à l'application.
       { href: "/admin/identite", label: "Club", icone: "etendard", permission: "settings.technical" },
       { href: "/admin/notifications", label: "Notifications", icone: "partage", permission: "settings.technical" },
+      // L'espace Bureau : le lien du Drive, la durée de vie des archives, ce que le formulaire coche.
+      { href: "/admin/bureau", label: "Bureau", icone: "parchemin", permission: "settings.technical" },
       { href: "/admin/comptes", label: "Comptes admin", icone: "bouclier", permission: "admins.manage" },
     ],
   },

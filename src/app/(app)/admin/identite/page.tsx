@@ -237,6 +237,7 @@ export default async function PageIdentite() {
                 </p>
               </FormulaireAction>
             </Carte>
+
           </>
         }
         droite={

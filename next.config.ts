@@ -62,7 +62,12 @@ const nextConfig: NextConfig = {
        * en français. Vérifié par `tests/unit/affiches.test.ts`, pour que les deux valeurs ne
        * puissent plus diverger en silence.
        */
-      bodySizeLimit: "5mb",
+      /*
+       * **10 Mo depuis la page Bureau** : ses documents partent ensemble, jusqu'à
+       * `DOCUMENTS_BUREAU_TAILLE_MAX` (8 Mo) par message, plus l'encodage. Reste sous les 10 Mo que
+       * le middleware recopie d'un corps de requête. Relié par `tests/unit/bureau.test.ts`.
+       */
+      bodySizeLimit: "10mb",
     },
   },
 };

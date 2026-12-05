@@ -60,13 +60,18 @@ export type LigneObligatoire = { titre: string; quand: string };
  */
 export const TYPES_ENCADREMENT: readonly TypeNotification[] = ["effectif_faible", "desistement_tardif", "desistement_derniere_minute", "planning_modifie"];
 export const TYPES_BUREAU: readonly TypeNotification[] = ["periode_suivante", "periode_non_activee"];
+/** Le **groupe Bureau** de l'association (`estBureau`) : ce que la page Bureau lui adresse. */
+export const TYPES_GROUPE_BUREAU: readonly TypeNotification[] = ["reponse_bureau", "bureau_suppression"];
 const OBLIGATOIRES_BUREAU: readonly string[] = ["Alertes de sécurité"];
 
 /** Les types qu'une personne voit dans ses réglages, selon son rôle de base et le bureau. */
-export function typesVisiblesPour(compte: { role?: string | null; estAdmin?: boolean | null }): TypeNotification[] {
+export function typesVisiblesPour(compte: { role?: string | null; estAdmin?: boolean | null; estBureau?: boolean | null }): TypeNotification[] {
   const encadre = compte.role === "INSTRUCTEUR";
   const bureau = compte.estAdmin === true;
-  return TYPES_REFUSABLES.filter((t) => (TYPES_ENCADREMENT.includes(t) ? encadre : TYPES_BUREAU.includes(t) ? bureau : true));
+  const groupeBureau = compte.estBureau === true;
+  return TYPES_REFUSABLES.filter((t) =>
+    TYPES_ENCADREMENT.includes(t) ? encadre : TYPES_BUREAU.includes(t) ? bureau : TYPES_GROUPE_BUREAU.includes(t) ? groupeBureau : true,
+  );
 }
 
 /** « Ne recevoir que l'essentiel » : le récap de la veille, et lui seul. */
@@ -94,7 +99,7 @@ export async function lignesNotificationsMembre(user: { id: string }): Promise<{
   obligatoires: readonly LigneObligatoire[];
 }> {
   const [compte, club] = await Promise.all([
-    db.user.findUnique({ where: { id: user.id }, select: { rappelEmail: true, preferencesNotifications: true, role: true, estAdmin: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { rappelEmail: true, preferencesNotifications: true, role: true, estAdmin: true, estBureau: true } }),
     getPreferencesNotifications(),
   ]);
   const choix = preferencesPersonnellesDe(compte ?? {});

@@ -128,7 +128,15 @@ export const PERMISSIONS = {
   // de bureau (`periods.manage`), et l'écran vit dans l'espace admin, derrière l'élévation.
   "templates.manage": ["ADMIN"],
   "ateliers.propose": ["ADMIN", "INSTRUCTEUR", "MEMBRE"],
-} as const satisfies Record<string, readonly Role[]>;
+  /*
+   * **La page Bureau** (`/bureau`) : écrire au club — messages, documents, brouillons, envois
+   * programmés —, tout relire, gérer les messages, et le bouton du Drive. Au **seul groupe
+   * « Bureau » de l'association** (`User.estBureau`) : ni
+   * l'administration technique ni l'encadrement n'y écrivent, ils lisent ce qui leur est adressé,
+   * comme les membres (la lecture n'a pas de permission : elle se décide par les destinataires).
+   */
+  "bureau.envoyer": ["BUREAU"],
+} as const satisfies Record<string, readonly Groupe[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -138,7 +146,15 @@ export type Permission = keyof typeof PERMISSIONS;
  * les appelants qui n'ont rien à voir avec l'administration (une liste d'instructeurs, un
  * destinataire d'email) continuent de passer un objet minimal ; absent, il vaut « pas du bureau ».
  */
-export type UserLike = { role: string; estAdmin?: boolean | null; actif?: boolean };
+export type UserLike = { role: string; estAdmin?: boolean | null; estBureau?: boolean | null; actif?: boolean };
+
+/**
+ * **Les jeux de droits de la matrice** : les rôles (`ADMIN`, `INSTRUCTEUR`, `MEMBRE`) et le groupe
+ * **`BUREAU`** de l'association, accordé par `estBureau`. Comme l'administration, c'est un
+ * supplément : il s'ajoute au rôle de base, il ne le remplace pas — et il n'a rien à voir avec
+ * `estAdmin` (que le code appelle souvent « du bureau », par héritage).
+ */
+export type Groupe = Role | "BUREAU";
 
 export function can(user: UserLike | null | undefined, permission: Permission): boolean {
   if (!user || user.actif === false) return false;
@@ -155,6 +171,7 @@ export function can(user: UserLike | null | undefined, permission: Permission): 
    * plus aucun écran n'écrit cette valeur.
    */
   if (user.estAdmin && allowed.includes("ADMIN")) return true;
+  if (user.estBureau && allowed.includes("BUREAU")) return true;
   return allowed.includes(user.role);
 }
 

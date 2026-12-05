@@ -31,7 +31,8 @@ import { BoutonAction } from "@/components/ui/BoutonAction";
 import { GestesProposes, type GestePret } from "@/components/ui/GestesProposes";
 import { Alerte } from "@/components/ui/Alerte";
 import { Pastille } from "@/components/ui/Pastille";
-import { LIBELLE_BUREAU } from "../bureau";
+import { LIBELLE_BUREAU, LIBELLE_GROUPE_BUREAU } from "../bureau";
+import { CaseGroupeBureau } from "../CaseGroupeBureau";
 import { gestesFiche, type GesteFiche } from "../gestes-fiche";
 import { Icone } from "@/components/ui/Icone";
 import { etatDuLien } from "../etat-lien";
@@ -371,6 +372,7 @@ export default async function PageMembre({ params }: Props) {
                 **liste** la tait pour ne pas répéter quatre-vingts fois le cas ordinaire. */}
             <Pastille ton={m.role === "INSTRUCTEUR" ? "ocre" : "neutre"}>{ROLE_LABELS[m.role as Role]}</Pastille>{" "}
             {duBureau && <Pastille ton="primaire">{LIBELLE_BUREAU}</Pastille>}{" "}
+            {m.estBureau && <Pastille ton="vert">{LIBELLE_GROUPE_BUREAU}</Pastille>}{" "}
             {portail && <Pastille ton="neutre">compte du portail</Pastille>}{" "}
             {!m.actif && <Pastille ton="rouge">désactivé</Pastille>}
           </h1>
@@ -406,6 +408,7 @@ export default async function PageMembre({ params }: Props) {
             <div className="flex flex-col gap-1">
               <span className="font-semibold">Rôle</span>
               <SelecteurRole userId={m.id} role={m.role} nom={`${m.prenom} ${m.nom}`} presentation="curseur" />
+              <CaseGroupeBureau userId={m.id} membre={m.estBureau} nom={`${m.prenom} ${m.nom}`} />
             </div>
           )}
           {/* **Au club depuis**, visible d'emblée comme le rôle : sur ordinateur, il vit dans « Identité et rôle ». */}
@@ -458,6 +461,13 @@ export default async function PageMembre({ params }: Props) {
           <HorsTelephone>
             <Carte titre="Identité et rôle">
               {formulaireIdentite}
+              {!roleVerrouille && (
+                <div className="mt-4 border-t border-bordure/60 pt-3">
+                  <p className="font-semibold">Groupe</p>
+                  <CaseGroupeBureau userId={m.id} membre={m.estBureau} nom={`${m.prenom} ${m.nom}`} />
+                  <p className="text-sm text-texte-secondaire">Le bureau de l&apos;association écrit au club depuis la page Bureau ; tous les autres la lisent.</p>
+                </div>
+              )}
             </Carte>
           </HorsTelephone>
 

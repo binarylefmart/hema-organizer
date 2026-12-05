@@ -25,6 +25,7 @@ import { hashToken } from "../src/lib/auth/tokens";
 import { chiffrer } from "../src/lib/crypto";
 import { hacherCodeSecours } from "../src/lib/auth/codes-secours";
 import { invitationExpiry } from "../src/lib/invitations";
+import { enregistrerDocument } from "../src/lib/bureau";
 import { addDays, isoWeekday, joursAvant, todayIso } from "../src/lib/dates";
 import { dateDepuisSaison, anneeDeSaison } from "../src/lib/blasons";
 import { moisAvant } from "../src/lib/dates";
@@ -518,6 +519,112 @@ async function main() {
     });
   }
   console.info(`[seed] ${EVENEMENTS.filter((e) => e.publie).length} événements publiés + 1 brouillon.`);
+
+  /*
+   * **Le Bureau** : un compte rendu à tout le club, avec son PDF, et un mot aux seuls instructeurs.
+   * Le PDF est un vrai fichier (minuscule) rangé là où l'application range les documents.
+   */
+  await db.messageBureau.deleteMany({});
+  // Le groupe Bureau de l'association : un administrateur (Delta) et un membre (Alpha). Les
+  // instructeurs n'en sont pas : ils lisent la page comme tout le monde.
+  await db.user.updateMany({ data: { estBureau: false } });
+  await db.user.updateMany({ where: { email: { in: [COMPTES.adminNominatif, COMPTES.bureau] } }, data: { estBureau: true } });
+  const tousLesMembres = MEMBRES.map((m) => users[m.email].id);
+  const pdf = new TextEncoder().encode(
+    "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n",
+  );
+  const fichierPdf = await enregistrerDocument(pdf, "pdf");
+  await db.messageBureau.create({
+    data: {
+      auteurId: users[COMPTES.adminNominatif].id,
+      periodId: period.id,
+      publieLe: new Date(Date.now() - 2 * 24 * 3600 * 1000),
+      categorie: "AG",
+      accuseDemande: true,
+      reponsesOuvertes: true,
+      canaux: "email,push",
+      titre: "Compte rendu de l'assemblée générale",
+      corps: "Bonjour à toutes et à tous,\nVoici le compte rendu de l'assemblée générale de samedi. Merci à celles et ceux qui sont venus !",
+      cible: "TOUS",
+      createdAt: new Date(Date.now() - 2 * 24 * 3600 * 1000),
+      destinataires: {
+        create: tousLesMembres.map((userId, i) => ({
+          userId,
+          luLe: i % 3 === 0 ? null : new Date(),
+          accuseLe: i % 2 === 0 ? new Date() : null,
+        })),
+      },
+      reponses: { create: [{ auteurId: users[COMPTES.instructeur].id, texte: "Merci pour ce compte rendu, très clair !" }] },
+      documents: { create: [{ nom: "Compte rendu AG 2026.pdf", type: "application/pdf", taille: pdf.byteLength, fichier: fichierPdf }] },
+    },
+  });
+  await db.messageBureau.create({
+    data: {
+      auteurId: users[COMPTES.bureau].id,
+      periodId: period.id,
+      publieLe: new Date(),
+      titre: "Réunion des instructeurs jeudi",
+      corps: "On se retrouve jeudi après le cours pour préparer le stage. Pensez à vos idées d'ateliers.",
+      cible: "INSTRUCTEURS",
+      destinataires: { create: instructeursIds.map((userId) => ({ userId })) },
+    },
+  });
+  // Un ancien message, d'avant la période : il se range dans « Anciens messages » (menu dépliant).
+  await db.messageBureau.create({
+    data: {
+      auteurId: users[COMPTES.adminNominatif].id,
+      publieLe: new Date(Date.now() - 200 * 24 * 3600 * 1000),
+      categorie: "COMPTES",
+      titre: "Inscriptions de la saison",
+      corps: "Les inscriptions sont ouvertes : pensez à rendre votre certificat médical.",
+      cible: "TOUS",
+      createdAt: new Date(Date.now() - 200 * 24 * 3600 * 1000),
+      destinataires: { create: tousLesMembres.map((userId) => ({ userId })) },
+    },
+  });
+  // Le règlement intérieur, épinglé (jamais archivé), et un brouillon en attente.
+  await db.messageBureau.create({
+    data: {
+      auteurId: users[COMPTES.adminNominatif].id,
+      periodId: period.id,
+      publieLe: new Date(Date.now() - 5 * 24 * 3600 * 1000),
+      categorie: "REGLEMENT",
+      epingle: true,
+      titre: "Règlement intérieur du club",
+      corps: "Le règlement intérieur, à relire en début de saison.",
+      cible: "TOUS",
+      // Lu par la moitié du club : l'autre moitié voit le point « non lu » sur l'épinglé.
+      destinataires: { create: tousLesMembres.map((userId, i) => ({ userId, luLe: i % 2 === 0 ? null : new Date() })) },
+    },
+  });
+  await db.messageBureau.create({
+    data: {
+      auteurId: users[COMPTES.bureau].id,
+      statut: "BROUILLON",
+      categorie: "STAGES",
+      titre: "Stage de janvier : covoiturage",
+      corps: "Qui peut emmener du monde au stage de janvier ?",
+      cible: "TOUS",
+      reponsesOuvertes: true,
+      canaux: "email,push",
+    },
+  });
+  // Un envoi programmé (onglet « Programmés ») : la convocation à l'AG, dans dix jours à 18 h.
+  await db.messageBureau.create({
+    data: {
+      auteurId: users[COMPTES.adminNominatif].id,
+      statut: "PROGRAMME",
+      programmeLe: new Date(Date.now() + 10 * 24 * 3600 * 1000),
+      categorie: "AG",
+      titre: "Convocation à l'assemblée générale",
+      corps: "L'assemblée générale aura lieu le samedi 9 janvier à 14 h, salle des fêtes. Ordre du jour joint.",
+      cible: "TOUS",
+      canaux: "email,push",
+      accuseDemande: true,
+    },
+  });
+  await db.setting.upsert({ where: { key: "bureau.lienDrive" }, create: { key: "bureau.lienDrive", value: "https://drive.google.com/" }, update: { value: "https://drive.google.com/" } });
+  console.info("[seed] 6 messages du Bureau (épinglé, brouillon, programmé, archivé, avec document et réponse), lien du Drive de démonstration.");
 
   /*
    * **Le choix des cours** (retours du club d'Arras) : quelques présents des cours à venir ont coché

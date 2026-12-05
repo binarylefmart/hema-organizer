@@ -42,6 +42,8 @@ const faux = vi.hoisted(() => ({
   supprimes: [] as string[],
   audits: [] as { action: string; cible: string | null; details: unknown }[],
   visites: {} as Record<string, Date | null>,
+  /** Les annonces ouvertes par chacun (`EvenementLu`) */
+  lus: [] as Array<{ userId: string; evenementId: string }>,
   majComptes: [] as { id: string; data: Record<string, unknown> }[],
 }));
 
@@ -105,6 +107,11 @@ vi.mock("@/lib/db", () => ({
         return { count: vises.length };
       }),
     },
+    evenementLu: {
+      findMany: vi.fn(async ({ where }: { where: { userId: string; evenementId: { in: string[] } } }) =>
+        faux.lus.filter((l) => l.userId === where.userId && where.evenementId.in.includes(l.evenementId)),
+      ),
+    },
     user: {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({ evenementsVusAt: faux.visites[where.id] ?? null })),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
@@ -147,6 +154,7 @@ const {
   evenementsPasses,
   evenementParId,
   nombreEvenementsNouveaux,
+  idsEvenementsNonLus,
   peutCreerSupprimerEvenement,
   peutGererEvenements,
   peutModifierEvenement,
@@ -260,6 +268,7 @@ beforeEach(() => {
   faux.supprimes = [];
   faux.audits = [];
   faux.visites = {};
+  faux.lus = [];
   faux.majComptes = [];
 });
 
@@ -588,6 +597,14 @@ describe("pastille « du nouveau »", () => {
   it("jamais ouvert le panneau : tout ce qui est visible est nouveau", async () => {
     expect(await nombreEvenementsNouveaux(MEMBRE, MAINTENANT)).toBe(4);
     expect(await nombreEvenementsNouveaux(INSTRUCTEUR, MAINTENANT)).toBe(5); // + le brouillon
+  });
+
+  it("une annonce ouverte n'est plus nouvelle, pour cette personne seulement", async () => {
+    const [premiere] = await idsEvenementsNonLus(MEMBRE, MAINTENANT);
+    faux.lus = [{ userId: MEMBRE.id, evenementId: premiere }];
+    expect(await nombreEvenementsNouveaux(MEMBRE, MAINTENANT)).toBe(3);
+    expect((await idsEvenementsNonLus(MEMBRE, MAINTENANT)).has(premiere)).toBe(false);
+    expect(await nombreEvenementsNouveaux(INSTRUCTEUR, MAINTENANT)).toBe(5);
   });
 
   it("plus rien de nouveau juste après un passage", async () => {

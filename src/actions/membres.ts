@@ -124,7 +124,7 @@ export async function creerMembre(_prev: FormState, fd: FormData): Promise<FormS
     const existant = await db.user.findUnique({ where: { email: parsed.data.email } });
     if (existant) return { erreur: "Un compte existe déjà avec cet email.", erreurs: { email: "Déjà utilisé." } };
   }
-  const user = await db.user.create({ data: { ...parsed.data, couleur: await prochaineCouleurLibre() } });
+  const user = await db.user.create({ data: { ...parsed.data, estBureau: caseCochee(fd, "estBureau"), couleur: await prochaineCouleurLibre() } });
   const periodIds = fd.getAll("periodIds").filter((v): v is string => typeof v === "string");
   await inscrireAuxPeriodes(user.id, periodIds);
   await audit(acteur, "membre.cree", user.id, { email: user.email, role: user.role });
@@ -526,6 +526,29 @@ export async function definirRoleMembre(userId: string, role: string): Promise<{
 }
 
 /**
+ * **Le groupe Bureau de l'association** : ajouter quelqu'un au bureau (président, trésorier,
+ * secrétaire…) ou l'en retirer. Seul ce groupe écrit depuis la page Bureau (`bureau.envoyer`).
+ *
+ * Mêmes verrous que le rôle de base (`definirRoleMembre`) : `members.manage` (donc l'espace admin
+ * ouvert), `canEditUser`, et jamais le compte du portail. C'est un **supplément** : il ne touche ni
+ * au rôle de base ni à l'administration (`estAdmin`). Pas de code redemandé : il n'ouvre l'accès à
+ * aucun compte, seulement le droit d'écrire au club depuis une page.
+ */
+export async function definirGroupeBureau(userId: string, membre: boolean): Promise<{ erreur?: string }> {
+  const acteur = await assertPermission("members.manage");
+  if (typeof userId !== "string" || typeof membre !== "boolean") return { erreur: "Demande invalide." };
+  const cible = await db.user.findUnique({ where: { id: userId }, select: { id: true, prenom: true, nom: true, email: true, role: true, estAdmin: true, estBureau: true, actif: true, service: true } });
+  if (!cible) return { erreur: "Compte introuvable." };
+  if (!canEditUser(acteur, cible)) return { erreur: "Tu ne peux pas modifier ce compte." };
+  if (estCompteDeService(cible)) return { erreur: "Le compte du portail n'est pas une personne du club : il n'entre dans aucun groupe." };
+  if (cible.estBureau === membre) return {};
+  await db.user.update({ where: { id: userId }, data: { estBureau: membre } });
+  await audit(acteur, membre ? "membre.bureau_ajoute" : "membre.bureau_retire", userId, { nom: `${cible.prenom} ${cible.nom}` });
+  rafraichir();
+  return {};
+}
+
+/**
  * **Nommer un administrateur** parmi les personnes déjà dans l'annuaire, depuis l'onglet
  * « Comptes admin » — le pendant de `retirerDroitsAdmin`. Créer un compte tout neuf reste possible
  * juste à côté ; c'est ici qu'on passe quand la personne existe déjà.
@@ -868,7 +891,7 @@ export async function importerMembres(_prev: ResultatImport, fd: FormData): Prom
       ignores.push(`ligne ${l.ligne} : ${parsed.data.email} existe déjà`);
       continue;
     }
-    const user = await db.user.create({ data: { ...parsed.data, couleur: await prochaineCouleurLibre() } });
+    const user = await db.user.create({ data: { ...parsed.data, estBureau: l.bureau, couleur: await prochaineCouleurLibre() } });
     await inscrireAuxPeriodes(user.id, periodIds);
     importes++;
   }

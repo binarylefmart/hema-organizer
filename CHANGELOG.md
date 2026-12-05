@@ -2,6 +2,59 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.93.0
+
+### Nouveautés
+
+- **bureau** : déposer des documents sans message ; bouton Drive dans l'onglet Documents
+- **bureau** : déposer des documents depuis l'onglet Documents ; bouton Espace Bureau plein
+- **bureau** : effacement automatique en option ; marche à suivre vers le Drive dans le rappel
+- **bureau** : message et documents archivés ensemble, dissociables ; garde-fou d'espace
+- **bureau** : archiver un document à la main ; deux ans par défaut, quatre rappels
+- **bureau** : onglet Documents dans le fil pour tous, archives comprises
+- **bureau** : titre « Communication associative »
+- **en-tête** : « Tout marquer comme lu » toujours présent ; titre « Communications association »
+- **bureau** : espace réservé au groupe Bureau ; épinglés non lus avec point
+- **en-tête** : « Voir tout le fil » du Bureau, crayon pour créer, petit bouton Espace Bureau
+- **en-tête** : non lus dans les volets — point par élément, bulle, lu à l'ouverture
+- **bureau** : message en lecture seule, bouton « Modifier le message » pour le groupe Bureau
+- **bureau** : volet du parchemin avec aperçus, une page par message
+- **admin** : rubrique « Bureau » — Drive, archives, valeurs par défaut du formulaire
+- **bureau** : « Anciens » devient « Archivés »
+- **bureau** : modifier un envoi programmé, libellés dédiés et journal
+- **bureau** : brouillons à reprendre dans le formulaire, onglet Programmés détaillé
+- **bureau** : « Écrire » regroupe le formulaire et les brouillons, formulaire en trois sections
+- **bureau** : un onglet par outil (Messages, Écrire, Brouillons, Anciens, Documents)
+- **bureau** : page plus courte au téléphone
+- **bureau** : flèche de téléchargement à côté de chaque pièce jointe
+- **bureau** : export du message réservé au groupe Bureau, pièces jointes pour tous
+- **droits** : groupe « Bureau » de l'association, seul à écrire depuis la page Bureau
+- **bureau** : archives par année, deux ans au plus, rappels avant effacement, export
+- **bureau** : réponses des membres, lu/non lu, brouillons, envois programmés, épingles, catégories
+- **bureau** : archivage par période, effacement automatique, bouton Drive toujours visible
+- **bureau** : cases à cocher pour les personnes et les canaux de notification
+- **bureau** : page Bureau — messages et documents au club, notifications, lien du Drive
+
+### Corrections
+
+- **en-tête** : pied des volets — séparation de bout en bout, boutons au-dessus de la barre du bas
+- **bureau** : pas de bulle pour les épinglés ni les archivés, épinglés surlignés
+- liste « Que veux-tu faire ? » entière au téléphone ; événement en lecture seule
+- **captures** : rallumer « Sélection multiple » avant de cocher des lignes
+
+### Autres changements
+
+- **bureau** : rubriques du formulaire sans pastilles numérotées
+- **en-tête** : ligne de séparation entre les liens et les boutons des volets
+- **en-tête** : crayon et Espace Bureau sur leur ligne, détachés des liens
+- **en-tête** : plus d'air entre les liens et les boutons au pied des volets
+- **bureau** : « groupe Bureau » au lieu d'« encadrement » dans les commentaires
+- **bureau** : les épinglés à part dans le volet du parchemin
+- bulle du Bureau et messages épinglés
+- **en-tête** : le crayon des volets à droite
+- **bureau** : calqué sur les événements — volet partagé, fiche, « Que veux-tu faire ? »
+- export de l'annuaire dans le guide administrateur, guides PDF régénérés
+
 ## 0.92.0
 
 ### Nouveautés

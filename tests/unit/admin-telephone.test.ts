@@ -19,12 +19,12 @@ const lire = (relatif: string) => fs.readFileSync(path.join(RACINE, relatif), "u
 const ADMIN_OUVERT = { role: "MEMBRE", estAdmin: true, sessionForte: true };
 
 describe("le menu de l'espace admin", () => {
-  it("range les dix rubriques en trois groupes, dans l'ordre des onglets", () => {
+  it("range les onze rubriques en trois groupes, dans l'ordre des onglets", () => {
     const groupes = groupesVisibles(ADMIN_OUVERT);
     expect(groupes.map((g) => g.titre)).toEqual(["Le club au quotidien", "Réglages", "Sécurité"]);
     expect(groupes.map((g) => g.rubriques.map((r) => r.label))).toEqual([
       ["Périodes", "Templates", "Membres", "Présences", "Thèmes et lieux"],
-      ["Club", "Notifications", "Comptes admin"],
+      ["Club", "Notifications", "Bureau", "Comptes admin"],
       ["Sessions", "Journal d'audit", "À propos"],
     ]);
     // Les onglets de l'ordinateur sont la même liste à plat : ni rubrique en plus, ni en moins.

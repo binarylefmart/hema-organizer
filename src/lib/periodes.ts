@@ -58,7 +58,8 @@ export const JOURS_SEMAINE = ["", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendre
 const ENTETE_CSV = /^(pr[ée]noms?|noms?|e-?mails?|courriels?|adresses?|r[ôo]les?)$/i;
 
 /**
- * Analyse un CSV « prénom;nom;email;rôle » (séparateur ; ou , ; en-tête facultative).
+ * Analyse un CSV « prénom;nom;email;rôle;bureau » (séparateur ; ou , ; en-tête facultative). La
+ * cinquième colonne, facultative, dit si la personne est du **bureau de l'association** (oui, x, 1).
  *
  * Trois règles, et chacune répare une erreur qui ne se voyait pas :
  *
@@ -73,19 +74,24 @@ const ENTETE_CSV = /^(pr[ée]noms?|noms?|e-?mails?|courriels?|adresses?|r[ôo]le
  *   ligne. On ne cherchait « prénom » que dans la première colonne : « Nom;Prénom;Email » partait
  *   donc comme un membre appelé « Nom Prénom », avec « Email » pour adresse.
  */
-export function analyserCsvMembres(texte: string): Array<{ prenom: string; nom: string; email: string; role: string; ligne: number }> {
+/** « oui », « x », « 1 », « vrai », « bureau » : la case est cochée ; tout le reste, non. */
+export function estOui(valeur: string): boolean {
+  return /^(oui|o|x|1|vrai|true|yes|bureau)$/i.test(valeur.trim());
+}
+
+export function analyserCsvMembres(texte: string): Array<{ prenom: string; nom: string; email: string; role: string; bureau: boolean; ligne: number }> {
   const lignes = texte
     .split(/\r?\n/)
     .map((contenu, index) => ({ contenu: contenu.trim(), ligne: index + 1 }))
     .filter((l) => l.contenu !== "");
   if (lignes.length === 0) return [];
   const sep = lignes[0].contenu.includes(";") ? ";" : ",";
-  const resultat: Array<{ prenom: string; nom: string; email: string; role: string; ligne: number }> = [];
+  const resultat: Array<{ prenom: string; nom: string; email: string; role: string; bureau: boolean; ligne: number }> = [];
   lignes.forEach(({ contenu, ligne }, i) => {
     const cols = contenu.split(sep).map((c) => c.trim().replace(/^"|"$/g, ""));
     if (i === 0 && cols.some((c) => ENTETE_CSV.test(c))) return; // en-tête
-    const [prenom = "", nom = "", email = "", role = "MEMBRE"] = cols;
-    resultat.push({ prenom, nom, email, role: (role || "MEMBRE").toUpperCase(), ligne });
+    const [prenom = "", nom = "", email = "", role = "MEMBRE", bureau = ""] = cols;
+    resultat.push({ prenom, nom, email, role: (role || "MEMBRE").toUpperCase(), bureau: estOui(bureau), ligne });
   });
   return resultat;
 }

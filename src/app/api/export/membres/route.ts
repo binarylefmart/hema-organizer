@@ -120,6 +120,7 @@ export async function GET(req: NextRequest) {
       email: true,
       role: true,
       estAdmin: true,
+      estBureau: true,
       actif: true,
       createdAt: true,
       periodes: { select: { period: { select: { nom: true, dateDebut: true } } } },

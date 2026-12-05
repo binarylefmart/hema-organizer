@@ -205,6 +205,16 @@ const cleEtat = (e: EtatSeme) => `${e.fichier}::${e.composant}::${e.etat}`;
  * cas fait échouer le test — c'est tout l'objet du balayage.
  */
 const SEMES_SANS_MIROIR: Record<string, string> = {
+  // Nouveau message du Bureau : la première période proposée n'est qu'un choix de départ.
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::periode": "création : rien à suivre",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::cible": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::choisis": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::gardes": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::canauxCoches": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::absence": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::categorie": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::programmer": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
+  "src/components/bureau/EspaceEcriture.tsx::EspaceEcriture::repris": "le brouillon de l'adresse n'est qu'un point de départ ; le choix dans la liste fait foi ensuite",
   // Formulaire de création : la « valeur du serveur » est un pré-remplissage de départ (le trimestre
   // courant, le calage de la grille), il n'existe aucun second chemin qui la changerait pendant la saisie.
   "src/app/(app)/admin/periodes/nouvelle/FormulairePeriode.tsx::FormulairePeriode::type": "création : rien à suivre",

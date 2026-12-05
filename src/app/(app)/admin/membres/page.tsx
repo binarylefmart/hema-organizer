@@ -10,7 +10,7 @@ import { creerMembre, definirActif, definirActifTous, definirEmailMembre, envoye
 import { aDejaUnAcces, periodeDuLien } from "@/lib/membres";
 import { Carte } from "@/components/ui/Carte";
 import { Pastille, PastillePersonne } from "@/components/ui/Pastille";
-import { Champ } from "@/components/ui/Champ";
+import { Case, Champ } from "@/components/ui/Champ";
 import { GestesProposes, type GestePret } from "@/components/ui/GestesProposes";
 import { renvoyerTousLesLiens } from "@/actions/periodes";
 import { ChampListe } from "@/components/ui/ChampListe";
@@ -23,7 +23,8 @@ import { etatDuLien, LEGENDE_LIEN, type TonLien } from "./etat-lien";
 import { libelleAfficher, libelleCompteur, LIBELLE_REPLIER, LIGNES_VISIBLES } from "@/components/seances/listes";
 import { ImportCsv } from "./ImportCsv";
 import { SelecteurRole } from "./SelecteurRole";
-import { LIBELLE_BUREAU } from "./bureau";
+import { LIBELLE_BUREAU, LIBELLE_GROUPE_BUREAU } from "./bureau";
+import { CaseGroupeBureau } from "./CaseGroupeBureau";
 import { CaseMembre, ZoneSelection } from "./SelectionRoles";
 import { ChoixToutLeMonde } from "./ChoixToutLeMonde";
 import { HorsTelephone, RubriquesVolet } from "./RubriquesVolet";
@@ -421,6 +422,7 @@ export default async function PageMembres({ searchParams }: Props) {
           { valeur: "INSTRUCTEUR", libelle: "Instructeur" },
         ]}
       />
+      <Case label="Bureau de l'association (écrit au club depuis la page Bureau)" name="estBureau" id="nouveau-membre-bureau" />
       <fieldset>
         <legend className="mb-1 font-semibold">Inscrire aux périodes</legend>
         {periodesOuvertes.length === 0 ? (
@@ -845,6 +847,7 @@ export default async function PageMembres({ searchParams }: Props) {
                           */}
                           {m.role !== "MEMBRE" && <Pastille ton="ocre">{ROLE_LABELS[m.role as Role]}</Pastille>}
                           {m.estAdmin && <Pastille ton="primaire">{LIBELLE_BUREAU}</Pastille>}
+                          {m.estBureau && <Pastille ton="vert">{LIBELLE_GROUPE_BUREAU}</Pastille>}
                           {!m.actif && <Pastille ton="rouge">désactivé</Pastille>}
                           {/* **La pastille du lien n'est plus ici** : elle est devenue la colonne
                               « État du lien », avec les trois autres états que seul le volet
@@ -918,6 +921,9 @@ export default async function PageMembres({ searchParams }: Props) {
                                     ce n'est plus un rôle, et le bureau ne se donne pas depuis
                                     l'annuaire : c'est l'affaire de « Comptes admin ». */}
                                 {peutChangerRole && <SelecteurRole userId={m.id} role={m.role} nom={`${m.prenom} ${m.nom}`} />}
+                                {/* Le groupe Bureau de l'association : un supplément, comme l'administration,
+                                    mais qui, lui, se donne ici (mêmes verrous que le rôle de base). */}
+                                {peutChangerRole && <CaseGroupeBureau userId={m.id} membre={m.estBureau} nom={`${m.prenom} ${m.nom}`} />}
                                 {peutModifierEmail && (
                                   <FormulaireAction
                                     action={definirEmailMembre.bind(null, m.id, retour)}

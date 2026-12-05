@@ -45,6 +45,7 @@ function etape<T>(nom: string, valeur: T) {
 }
 
 vi.mock("@/lib/affiches", () => ({ purgerAffichesOrphelines: etape("affiches", 1) }));
+vi.mock("@/lib/bureau", () => ({ purgerMessagesArchives: etape("bureau", 12), publierMessagesProgrammes: vi.fn(async () => 0), alerterSuppressionsProchaines: etape("bureau-alerte", 13), alerterEspaceBureau: etape("bureau-espace", 14) }));
 vi.mock("@/lib/evenements", () => ({ purgerEvenementsAnciens: etape("evenements", 2) }));
 vi.mock("@/lib/auth/rate-limit", () => ({ purgerRateLimits: etape("limiteurs", 3) }));
 vi.mock("@/lib/auth/session", () => ({ purgeExpiredSessions: etape("sessions", 4) }));
@@ -90,7 +91,7 @@ const { FENETRE_RATTRAPAGE_MIN, PAS_RATTRAPAGE_MIN } = await import("@/lib/notif
  * des notifications** suit immédiatement celle de l'audit : c'est la rétention de l'audit qui la
  * borne, et elle vient d'être lue.
  */
-const TOUTES = ["sessions", "liens-trimestre", "liens-renouveles", "limiteurs", "audit", "notifications", "effectif", "fin-periode", "activation", "evenements", "affiches"];
+const TOUTES = ["sessions", "liens-trimestre", "liens-renouveles", "limiteurs", "audit", "notifications", "effectif", "fin-periode", "activation", "evenements", "affiches", "bureau", "bureau-alerte", "bureau-espace"];
 
 beforeEach(() => {
   faux.etapes = [];

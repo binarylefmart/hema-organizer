@@ -126,10 +126,10 @@ describe("une case ou une raison, jamais les deux, jamais aucune", () => {
   const avecCase = couples.filter(({ type, canal }) => CANAUX_PAR_NOTIFICATION[type].includes(canal));
   const sansObjet = couples.filter(({ type, canal }) => !CANAUX_PAR_NOTIFICATION[type].includes(canal));
 
-  it("les 66 cellules se partagent en 36 cases et 30 « sans objet »", () => {
-    expect(couples).toHaveLength(66);
-    expect(avecCase).toHaveLength(36);
-    expect(sansObjet).toHaveLength(30);
+  it("les 84 cellules se partagent en 44 cases et 40 « sans objet »", () => {
+    expect(couples).toHaveLength(84);
+    expect(avecCase).toHaveLength(44);
+    expect(sansObjet).toHaveLength(40);
   });
 
   it.each(sansObjet.map(({ type, canal }) => [type, canal] as const))("%s × %s dit pourquoi, en une phrase entière", (type, canal) => {

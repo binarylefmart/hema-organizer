@@ -54,6 +54,14 @@ export const CLES = {
   desistementActif: "desistement.actif",
   desistementDerniereMinuteActif: "desistement.derniereMinuteActif",
   choixCours: "presences.choixCours",
+  lienDrive: "bureau.lienDrive",
+  bureauConservation: "bureau.conservationMois",
+  /** "0" = les archives ne sont jamais effacées ; rien d'enregistré = effacement automatique */
+  bureauSuppressionAuto: "bureau.suppressionAuto",
+  bureauCanauxDefaut: "bureau.canauxDefaut",
+  bureauOptionsDefaut: "bureau.optionsDefaut",
+  bureauReponsesPermises: "bureau.reponsesPermises",
+  bureauLimiteMo: "bureau.limiteMo",
 } as const;
 
 export async function getSetting(key: string): Promise<string | null> {

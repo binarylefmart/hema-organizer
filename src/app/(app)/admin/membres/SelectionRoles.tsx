@@ -26,6 +26,7 @@ import { questionSelection } from "@/components/ui/barre-selection";
 import { useEcranTelephone } from "@/components/ui/useEcranTelephone";
 import {
   appliquerGesteEnMasse,
+  definirGroupeBureauEnMasse,
   definirRolesEnMasse,
   envoyerInvitationsEnMasse,
   reinitialiserAccesEnMasse,
@@ -175,6 +176,9 @@ const ENTREES_ROLES: EntreeListe[] = [
   { valeur: "", libelle: "Choisir un rôle…" },
   { valeur: "INSTRUCTEUR", libelle: "Instructeur" },
   { valeur: "MEMBRE", libelle: "Membre" },
+  // Le groupe Bureau de l'association : un supplément, qui ne change pas le rôle de base.
+  { valeur: "BUREAU_AJOUT", libelle: "Ajouter au bureau de l'association" },
+  { valeur: "BUREAU_RETRAIT", libelle: "Retirer du bureau de l'association" },
 ];
 
 /** Le libellé d'un rôle attribuable, pour la confirmation (« Passer 2 comptes en « Membre » ? »). */
@@ -386,6 +390,19 @@ export function ZoneSelection({
   const appliquerRole = () => {
     const lignes = lotCoche();
     if (lignes.length === 0 || roleChoisi === "") return;
+    if (roleChoisi === "BUREAU_AJOUT" || roleChoisi === "BUREAU_RETRAIT") {
+      const membre = roleChoisi === "BUREAU_AJOUT";
+      const n = lignes.length;
+      if (!window.confirm(`${membre ? "Ajouter" : "Retirer"} ${n} compte${n > 1 ? "s" : ""} ${membre ? "au" : "du"} bureau de l'association ? Le rôle de base ne change pas. Chaque changement est inscrit au journal.`)) return;
+      demarrer(async () => {
+        try {
+          terminer(await definirGroupeBureauEnMasse({ membre, userIds: lignes.map((l) => l.id) }));
+        } catch (e) {
+          panne(e, "Le changement de groupe");
+        }
+      });
+      return;
+    }
     // La confirmation dit **ce qui sera écrit** : combien changent, combien ne bougeront pas.
     if (!window.confirm(texteConfirmationRoles(resumeRoles(lignes, roleChoisi), libelleRole(roleChoisi)))) return;
     demarrer(async () => {

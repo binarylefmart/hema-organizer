@@ -229,19 +229,36 @@ export function dateDePublication(e: { publieAt: Date | null; createdAt: Date })
   return e.publieAt ?? e.createdAt;
 }
 
+/** Les annonces de la liste que cette personne a déjà ouvertes (`EvenementLu`). Ne lève jamais. */
+async function idsLus(userId: string | undefined, ids: readonly string[]): Promise<Set<string>> {
+  if (!userId || ids.length === 0) return new Set();
+  try {
+    const lignes = await db.evenementLu.findMany({ where: { userId, evenementId: { in: [...ids] } }, select: { evenementId: true } });
+    return new Set(lignes.map((l) => l.evenementId));
+  } catch {
+    return new Set();
+  }
+}
+
 /**
- * Nombre d'événements **nouveaux depuis la dernière ouverture du panneau** : la pastille.
+ * **Les annonces non lues** : le point du volet, et la bulle de l'icône.
  *
- * Ne comptent que les annonces que cette personne voit (publiées pour un membre, brouillons
- * compris pour l'encadrement) et qui ne sont pas terminées — une annonce passée n'est pas une
- * nouveauté. La référence est la **publication effective** (`publieAt`), pas la création : un
- * brouillon publié trois jours plus tard compte comme nouveau le jour de sa publication.
- * Jamais ouvert le panneau (`evenementsVusAt` vide) = tout ce qui est visible est nouveau.
+ * Une annonce est non lue si cette personne la voit (publiée pour un membre, brouillons compris pour
+ * l'encadrement), qu'elle n'est pas terminée — une annonce passée n'est pas une nouveauté —, qu'elle a
+ * été publiée après la dernière visite du volet d'avant ce suivi (`evenementsVusAt`, figée depuis :
+ * ce qui était déjà vu le reste) et que la personne **ne l'a pas ouverte** (`EvenementLu`, posé par
+ * la page de l'annonce). La référence est la **publication effective** (`publieAt`).
  */
-export async function nombreEvenementsNouveaux(user?: Lecteur | null, now = new Date()): Promise<number> {
+export async function idsEvenementsNonLus(user?: Lecteur | null, now = new Date()): Promise<Set<string>> {
   const qui = await lecteur(user);
-  if (!qui) return 0;
+  if (!qui) return new Set();
   const [aVenir, vusAt] = await Promise.all([evenementsAVenir(qui, now), derniereVisite(qui)]);
-  if (!vusAt) return aVenir.length;
-  return aVenir.filter((e) => dateDePublication(e).getTime() > vusAt.getTime()).length;
+  const nouveaux = vusAt ? aVenir.filter((e) => dateDePublication(e).getTime() > vusAt.getTime()) : aVenir;
+  const lus = await idsLus(qui.id, nouveaux.map((e) => e.id));
+  return new Set(nouveaux.filter((e) => !lus.has(e.id)).map((e) => e.id));
+}
+
+/** Le nombre d'annonces non lues : la bulle de l'icône des événements. */
+export async function nombreEvenementsNouveaux(user?: Lecteur | null, now = new Date()): Promise<number> {
+  return (await idsEvenementsNonLus(user, now)).size;
 }

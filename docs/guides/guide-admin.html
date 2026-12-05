@@ -17,7 +17,7 @@
       une période, corriger les présences — une par une ou par lots —, tenir l’annuaire et les liens personnels,
       changer les rôles, nommer les administrateurs, régler la part d’effectif et ce que le
       club envoie, réparer les pannes d’accès.</p>
-    <p class="couverture-pied">Version 0.92.0 — 7 octobre 2026 · organizer.mon-club.fr</p>
+    <p class="couverture-pied">Version 0.93.0 — 7 octobre 2026 · organizer.mon-club.fr</p>
   </section>
 
   <section class="sommaire">
@@ -26,7 +26,7 @@
       <li><a href="#p1">Ouvrir l’espace d’administration <span class="som-quoi">le premier réglage, les codes de secours, les délais</span></a></li>
       <li><a href="#p2">Monter une période <span class="som-quoi">trimestre ou bimestre, ses séances, l’activer, la clore</span></a></li>
       <li><a href="#p3">Corriger les présences d’un cours <span class="som-quoi">choisir la séance, changer une réponse, corriger tout un lot</span></a></li>
-      <li><a href="#p4">Tenir l’annuaire du club <span class="som-quoi">ajouter, importer, corriger, changer les rôles par lots, désactiver</span></a></li>
+      <li><a href="#p4">Tenir l’annuaire du club <span class="som-quoi">ajouter, importer, exporter, corriger, changer les rôles par lots, désactiver</span></a></li>
       <li><a href="#p5">Envoyer et renvoyer les liens personnels <span class="som-quoi">les durées, les seuils, les deux boutons</span></a></li>
       <li><a href="#p6">Nommer et dépanner les administrateurs <span class="som-quoi">donner les droits, les retirer, le téléphone perdu</span></a></li>
       <li><a href="#p7">Déconnecter un appareil, ouvrir le journal <span class="som-quoi">Sessions, Journal d’audit, export</span></a></li>
@@ -336,6 +336,37 @@
       — ou collez les lignes dans <strong>« …ou colle les lignes ici »</strong>.</li>
     <li>Cochez les périodes, puis appuyez sur <strong>Importer</strong>.</li>
   </ol>
+
+  <h3>Exporter la liste des membres</h3>
+
+  <ol class="etapes">
+    <li>Appuyez sur <strong>Exporter la liste…</strong>, sous le titre <strong>Membres</strong>.</li>
+    <li>Cochez ce que vous voulez dans le fichier : l’email, le rôle, la dernière connexion…
+      Le prénom et le nom y sont toujours.</li>
+    <li>Pour les présences, choisissez la période dans <strong>Sur quelle période ?</strong> — ou
+      <em>Toutes les périodes, cumulées</em> —, puis cochez les chiffres voulus : taux de présence,
+      taux d’absence, désistements de dernière minute…</li>
+    <li>Décochez <strong>Inclure les comptes désactivés</strong> pour ne garder que les comptes actifs.</li>
+    <li>Appuyez sur <strong>Télécharger le CSV</strong>. Le fichier s’ouvre dans Excel ou LibreOffice.</li>
+  </ol>
+
+  <figure class="haute">
+    <img src="../../previews/admin-membres-export/pc-clair.jpg" alt="Exporter la liste : les colonnes à cocher, la période, Télécharger le CSV">
+    <figcaption>Cochez, choisissez la période, téléchargez : la page reste ouverte pour un autre export.</figcaption>
+  </figure>
+
+  <p>Les chiffres sont ceux du tableau de bord : seuls comptent les cours déjà donnés depuis l’arrivée
+    de chacun dans la période. Une personne absente de la période a des cases vides.</p>
+
+  <p>Pour écrire à tout le club, appuyez sur <strong>Exporter les adresses email</strong> : vous recevez
+    les adresses des comptes actifs, une par ligne. Collez-les dans le champ <strong>Cci</strong> de
+    votre message, jamais dans <strong>À</strong>.</p>
+
+  <div class="encart attention">
+    <span class="encart-titre">Le fichier contient des données personnelles</span>
+    <p>Adresses, connexions et assiduité de chacun : gardez-le pour le bureau, ne le transférez pas,
+      et supprimez-le quand vous n’en avez plus besoin.</p>
+  </div>
 
   <h3>Corriger une fiche</h3>
 
@@ -902,7 +933,7 @@
   <p>Mettre le serveur à jour : <code>docs/DEPLOIEMENT.md</code>. Ce qui protège les accès :
     <code>docs/SECURITE.md</code>.</p>
 
-  <p class="fin">HEMA Organizer — Guide de l’administrateur · Version 0.92.0 — 7 octobre 2026 ·
+  <p class="fin">HEMA Organizer — Guide de l’administrateur · Version 0.93.0 — 7 octobre 2026 ·
     Mon club d'AMHE · organizer.mon-club.fr — à lire après les guides du
     membre et de l’instructeur.</p>
 </div>

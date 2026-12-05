@@ -27,6 +27,7 @@ export const COLONNES_MEMBRES = [
   { cle: "email", libelle: "Email", groupe: "personne", parDefaut: true },
   { cle: "role", libelle: "Rôle", groupe: "personne", parDefaut: true },
   { cle: "admin", libelle: "Administrateur", groupe: "personne", parDefaut: false },
+  { cle: "bureau", libelle: "Bureau de l'association", groupe: "personne", parDefaut: false },
   { cle: "compte", libelle: "Compte (actif ou désactivé)", groupe: "personne", parDefaut: false },
   { cle: "inscrit", libelle: "Inscrit le", groupe: "personne", parDefaut: false },
   { cle: "periodes", libelle: "Périodes", groupe: "personne", parDefaut: false },
@@ -135,6 +136,8 @@ export type MembreExporte = {
   email: string | null;
   role: string;
   estAdmin: boolean;
+  /** Groupe Bureau de l'association ; absent = non */
+  estBureau?: boolean;
   actif: boolean;
   createdAt: Date;
   periodes: string[];
@@ -171,6 +174,7 @@ function cellule(m: MembreExporte, cle: CleColonne, fuseau: string): string | nu
     case "email": return m.email;
     case "role": return libelleRole(m.role);
     case "admin": return m.estAdmin ? "Oui" : "Non";
+    case "bureau": return m.estBureau ? "Oui" : "Non";
     case "compte": return m.actif ? "Actif" : "Désactivé";
     case "inscrit": return dateFr(m.createdAt, fuseau);
     case "periodes": return m.periodes.join(", ");

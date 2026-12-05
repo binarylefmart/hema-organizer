@@ -1124,6 +1124,8 @@ function toutesLesScenes(): Scene[] {
       pleinePage: true,
     },
     { nom: "gestion-membres", description: "Espace admin : l'annuaire du club — fiches, adresses et liens personnels, réservés au bureau", connexion: COMPTES.admin, chemin: "/admin/membres", pleinePage: true },
+    { nom: "admin-bureau", description: "Espace admin : réglages de l'espace Bureau — Drive, archives, canaux et options cochés d'office, groupe Bureau", connexion: COMPTES.admin, chemin: "/admin/bureau", pleinePage: true },
+    { nom: "admin-membres-export", description: "Espace admin : exporter la liste des membres — colonnes à cocher, période des chiffres de présence", connexion: COMPTES.admin, chemin: "/admin/membres/export", pleinePage: true },
     {
       /*
        * **Les gestes de masse de l'annuaire, montrés cochés**. Même raison qu'aux présences : la
@@ -1165,6 +1167,117 @@ function toutesLesScenes(): Scene[] {
         await page.reload({ waitUntil: "networkidle" });
       },
       apres: () => definirActifDemo(true),
+      pleinePage: true,
+    },
+    // ─── Le Bureau : écrire au club (encadrement), relire ce qu'on a reçu (membre) ───────────────
+    {
+      nom: "bureau-instructeur",
+      description: "Bureau (groupe Bureau) : écrire un message, joindre des documents, choisir à qui — et les messages envoyés",
+      connexion: COMPTES.bureau,
+      chemin: "/bureau?vue=ecrire",
+      avant: async (page) => {
+        await page.locator("#titre").fill("Planning du stage de janvier");
+      },
+      pleinePage: true,
+    },
+    {
+      nom: "bureau-instructeur-choix",
+      description: "Bureau (groupe Bureau) : des personnes cochées une à une, et les canaux de notification à cocher",
+      connexion: COMPTES.bureau,
+      chemin: "/bureau?vue=ecrire",
+      avant: async (page) => {
+        await page.locator("#titre").fill("Rappel des cotisations");
+        await page.locator("#bureau-cible").click();
+        await page.getByRole("option", { name: "Des personnes choisies" }).click();
+        const cases = page.locator('input[name="destinataire"][type="checkbox"]');
+        await cases.nth(1).check();
+        await cases.nth(4).check();
+        await page.getByRole("group", { name: "Prévenir par" }).scrollIntoViewIfNeeded();
+      },
+      pleinePage: true,
+    },
+    {
+      nom: "bureau-onglet-messages",
+      description: "Bureau (groupe Bureau) : l'onglet Messages, avec la rangée d'onglets des outils",
+      connexion: COMPTES.bureau,
+      chemin: "/bureau",
+      avant: async (page) => {
+        await page.getByRole("heading", { name: "Messages de la période" }).waitFor();
+      },
+      pleinePage: true,
+    },
+    {
+      nom: "bureau-programmes",
+      description: "Bureau (groupe Bureau) : l'onglet Programmés, chaque envoi avec ses détails et ses options",
+      connexion: COMPTES.bureau,
+      chemin: "/bureau?vue=programmes",
+      avant: async (page) => {
+        await page.getByText(/Part le/).first().waitFor();
+      },
+      pleinePage: true,
+    },
+    {
+      nom: "bureau-archives",
+      description: "Bureau : l'onglet Archivés, par année puis par période",
+      connexion: COMPTES.bureau,
+      chemin: "/bureau?vue=archives",
+      avant: async (page) => {
+        await page.locator("#titre-archives ~ details details > summary").first().click();
+      },
+      pleinePage: true,
+    },
+    {
+      nom: "bureau-volet",
+      description: "Bureau : le volet du parchemin — les derniers messages en aperçu, et la porte de l'espace Bureau",
+      connexion: COMPTES.membre,
+      chemin: "/",
+      avant: async (page) => {
+        await page.getByRole("button", { name: /^Bureau/ }).click();
+        await page.getByRole("dialog", { name: "Communication associative" }).waitFor();
+      },
+    },
+    {
+      nom: "bureau-message",
+      description: "Bureau : un message seul sur sa page (texte, pièce jointe, « J'ai lu », réponses)",
+      connexion: COMPTES.membre,
+      chemin: "/bureau/fil",
+      avant: async (page) => {
+        await page.getByRole("link", { name: /Compte rendu de l'assemblée générale/ }).first().click();
+        await page.waitForURL(/\/bureau\/message\//);
+        await page.getByRole("heading", { name: "Compte rendu de l'assemblée générale" }).waitFor();
+      },
+      pleinePage: true,
+    },
+    {
+      nom: "bureau-message-modification",
+      description: "Bureau (groupe Bureau) : un message en mode modification — correction sur place, « Que veux-tu faire ? »",
+      connexion: COMPTES.bureau,
+      chemin: "/bureau",
+      avant: async (page) => {
+        await page.getByRole("link", { name: /Compte rendu de l'assemblée générale/ }).first().click();
+        await page.getByRole("link", { name: "Modifier le message" }).click();
+        await page.getByText("Mode modification").waitFor();
+      },
+      pleinePage: true,
+    },
+    {
+      nom: "bureau-documents",
+      description: "Bureau : l'onglet Documents, rangé par catégorie",
+      connexion: COMPTES.bureau,
+      chemin: "/bureau?vue=documents",
+      avant: async (page) => {
+        await page.getByRole("heading", { name: "Assemblée générale" }).waitFor();
+      },
+      pleinePage: true,
+    },
+    {
+      nom: "bureau-membre",
+      description: "Bureau (membre) : le fil complet des messages — l'espace Bureau est réservé au groupe",
+      connexion: COMPTES.membre,
+      chemin: "/bureau/fil",
+      avant: async (page) => {
+        await page.getByRole("heading", { name: "Communication associative" }).waitFor();
+      },
       pleinePage: true,
     },
     {
@@ -2695,7 +2808,10 @@ async function fermerDemoGestes(page: Page): Promise<void> {
  * l'en-tête collant en haut intercepteraient sinon le clic.
  */
 async function cocherPlusieurs(page: Page, cases: Locator, indices: readonly number[] = [0, 1, 2]): Promise<void> {
-  // Plus d'interrupteur : le crayon (ou `?modifier=1`) ouvre les cases, au planning comme aux séances.
+  // Le crayon (ou `?modifier=1`) ouvre les cases au planning et aux séances ; l'annuaire et les
+  // présences du bureau gardent leur interrupteur « Sélection multiple », à allumer d'abord.
+  const interrupteur = page.getByRole("switch", { name: "Sélection multiple" }).first();
+  if ((await interrupteur.count()) > 0 && !(await interrupteur.isChecked())) await interrupteur.click();
   await cases.first().waitFor();
   const total = await cases.count();
   for (const i of indices) {

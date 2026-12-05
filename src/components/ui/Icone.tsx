@@ -12,6 +12,8 @@ const TRACES = {
   calendrier: "M7 3v3M17 3v3M4 9h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
   horloge: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
   lieu: "M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10zM12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  // Un parchemin roulé (la missive du club) : rouleau du haut, feuille, rouleau du bas, deux lignes écrites.
+  parchemin: "M8 4h11a2 2 0 0 1 0 4h-2M8 4a2 2 0 0 0-2 2v12M8 4a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1H6M17 8v10a2 2 0 0 1-2 2H5a2 2 0 0 1 0-4h9a2 2 0 0 1 0 4M10 11h4M10 14h3",
   livre: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM4 19a2 2 0 0 1 2-2h13",
   personne: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   // La même silhouette, barrée : « pas venu » (désistement non signalé). Une barre en biais, pas une croix,

@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/current-user";
 import { lienCarte } from "@/lib/dates";
-import { evenementParId } from "@/lib/evenements";
+import { evenementParId, idsEvenementsNonLus } from "@/lib/evenements";
+import { MarquerEvenementLu } from "@/components/evenements/MarquerEvenementLu";
 import { identite } from "@/lib/identite";
 import { can } from "@/lib/permissions";
 import { Alerte } from "@/components/ui/Alerte";
 import { LienBouton } from "@/components/ui/Bouton";
+import { EntreeModification } from "@/components/ui/EntreeModification";
+import { modeEditionDemande } from "@/components/planning/mode-edition";
 import { Icone } from "@/components/ui/Icone";
 import { BoutonPartager } from "@/components/partage/BoutonPartager";
 import { BandeauEvenement } from "@/components/evenements/BandeauEvenement";
@@ -15,7 +18,7 @@ import { dateEvenement, horaireEvenement, libelleDuree, libellePrix } from "@/co
 import { partageEvenement } from "@/components/evenements/partage";
 import { PLEINE_LARGEUR_2XL } from "@/components/ui/pleine-largeur";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ modifier?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const e = await evenementParId((await params).id);
@@ -46,11 +49,13 @@ function Ligne({ icone, children }: { icone: "calendrier" | "lieu" | "groupe" | 
  * La description s'y lit **entière** : le repli « Lire la suite » est une politesse du fil, qui
  * empile les annonces ; ici on est venu pour les détails.
  */
-export default async function PageEvenement({ params }: Props) {
+export default async function PageEvenement({ params, searchParams }: Props) {
   const user = await requireUser();
   const { id } = await params;
+  const { modifier } = await searchParams;
   const e = await evenementParId(id, user);
   if (!e) notFound();
+  const nonLu = (await idsEvenementsNonLus(user)).has(e.id);
   const club = await identite();
   const horaire = horaireEvenement(e.heureDebut, e.heureFin);
   // Durée annoncée par l'équipe (un nombre + une unité) : ce n'est **pas** un calcul sur les dates
@@ -59,6 +64,14 @@ export default async function PageEvenement({ params }: Props) {
   const duree = libelleDuree(e.dureeNombre, e.dureeUnite);
   const peutModifier = can(user, "evenements.edit");
   const peutCreerSupprimer = can(user, "evenements.creer_supprimer");
+  /*
+   * **La fiche s'ouvre en lecture seule, même pour l'équipe** (« même principe
+   * pour les événements, avec les rôles déjà en cours ») — comme une séance et un message du Bureau.
+   * « Modifier l'événement » ouvre le mode modification (`?modifier=1`), qui exige le droit en plus
+   * du paramètre ; c'est là que vit « Que veux-tu faire ? ».
+   */
+  const peutGerer = peutModifier || peutCreerSupprimer;
+  const enEdition = peutGerer && modeEditionDemande(modifier);
   /*
    * **L'affiche décide de la mise en page, et c'est une donnée — pas une largeur d'écran.**
    *
@@ -85,9 +98,23 @@ export default async function PageEvenement({ params }: Props) {
         </LienBouton>
       </p>
 
+      <MarquerEvenementLu id={e.id} nonLu={nonLu} />
+      {/* L'entrée en modification, sous le retour, comme sur la fiche d'une séance. */}
+      {peutGerer && !enEdition && <EntreeModification href={`/evenements/${e.id}?modifier=1`}>Modifier l&apos;événement</EntreeModification>}
+
+      {enEdition && (
+        // Le mode se dit, et sa sortie est à la place de l'entrée.
+        <div role="status" className="flex flex-col gap-3 rounded-xl border-2 border-primaire bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="font-semibold">Mode modification : choisis ce que tu veux faire de l&apos;annonce, en bas de la page.</p>
+          <LienBouton href={`/evenements/${e.id}`} className="w-full sm:w-auto">
+            Terminer les modifications
+          </LienBouton>
+        </div>
+      )}
+
       {!e.publie && (
         <Alerte type="attention" titre="Brouillon">
-          Cette annonce n&apos;est visible que de l&apos;équipe tant qu&apos;elle n&apos;est pas publiée — « Publier l&apos;annonce », dans « Que veux-tu faire ? » au bas de la page.
+          Cette annonce n&apos;est visible que de l&apos;équipe tant qu&apos;elle n&apos;est pas publiée — « Modifier l&apos;événement », puis « Publier l&apos;annonce » dans « Que veux-tu faire ? ».
         </Alerte>
       )}
 
@@ -176,7 +203,7 @@ export default async function PageEvenement({ params }: Props) {
         * l'annonce. « Nouvel événement » n'est pas ici : ouvrir une autre annonce n'est pas un geste
         * sur celle-ci, et le bouton vit en tête du fil et de la liste de gestion.
         */}
-      {(peutModifier || peutCreerSupprimer) && (
+      {enEdition && (
         <section aria-label="Gérer l'annonce" className="sm:max-w-md">
           <GestesEvenement id={e.id} nom={e.nom} publie={e.publie} modifier={peutModifier} supprimer={peutCreerSupprimer} apresSuppression="/evenements" />
         </section>

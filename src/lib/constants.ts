@@ -143,6 +143,24 @@ export const AFFICHE_TAILLE_MAX = AFFICHE_TAILLE_MAX_MO * 1024 * 1024;
 /** Et le plafond tel qu'il s'écrit à l'écran, aides et refus compris : « 4 Mo ». */
 export const AFFICHE_TAILLE_MAX_LIBELLE = `${AFFICHE_TAILLE_MAX_MO} Mo`;
 
+/**
+ * **Les documents du Bureau** (`/bureau`) : même règle que les affiches, une valeur et ses mots.
+ *
+ * Le plafond est **par message, tous documents confondus** : ils partent ensemble dans une server
+ * action, dont `bodySizeLimit` (next.config.ts) doit rester **au-dessus** — relié par
+ * `tests/unit/bureau.test.ts`. Au-delà, le bon outil est le Drive du club, dont la page porte le lien.
+ */
+export const DOCUMENTS_BUREAU_TAILLE_MAX_MO = 8;
+export const DOCUMENTS_BUREAU_TAILLE_MAX = DOCUMENTS_BUREAU_TAILLE_MAX_MO * 1024 * 1024;
+export const DOCUMENTS_BUREAU_TAILLE_MAX_LIBELLE = `${DOCUMENTS_BUREAU_TAILLE_MAX_MO} Mo`;
+/** Nombre de documents joints à un même message. */
+export const DOCUMENTS_BUREAU_MAX = 5;
+/** Ce que le sélecteur de fichiers propose (le serveur, lui, juge sur les octets). */
+export const DOCUMENTS_BUREAU_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv";
+export const DOCUMENTS_BUREAU_FORMATS_LIBELLE = "PDF, images, Word, Excel, PowerPoint, LibreOffice, texte";
+export const MESSAGE_BUREAU_TITRE_MAX = 120;
+export const MESSAGE_BUREAU_CORPS_MAX = 4000;
+
 /** Nom du cookie de session de connexion */
 export const SESSION_COOKIE = "hema_session";
 /**

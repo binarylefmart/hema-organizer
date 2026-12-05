@@ -88,6 +88,8 @@ const LARGES_2XL: readonly string[] = [
   // Cinq cartes d'étiquettes et de valeurs : ce qui décrit l'installation, puis ce qui s'ouvre
   // vers l'extérieur et se règle.
   "/admin/apropos",
+  // Les réglages de l'espace Bureau, à côté de l'état des lieux et du groupe.
+  "/admin/bureau",
 ];
 
 /**

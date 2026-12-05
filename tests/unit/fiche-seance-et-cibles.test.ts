@@ -223,8 +223,9 @@ describe("la passe des 48 px est finie dans ces écrans", () => {
   it("la bascule « À venir / Passés » de l'en-tête, la plus petite de l'application, fait 48 px", () => {
     // Elle est sur **toutes** les pages et pour tout le monde : c'était la cible la plus visitée et la
     // plus petite à la fois.
-    const code = source("src/components/evenements/PanneauEvenements.tsx");
-    expect(code).toMatch(/className=\{`flex min-h-12 items-center rounded-full px-3 \$\{q === quand/);
+    // Depuis le volet du Bureau, la bascule et le bouton vivent dans `VoletEntete`, partagé par les deux volets.
+    const code = source("src/components/ui/VoletEntete.tsx");
+    expect(code).toMatch(/className=\{`flex min-h-12 items-center whitespace-nowrap rounded-full px-3 \$\{v === valeur/);
     // Et le bouton qui ouvre le volet reste un carré, pas un rectangle de 48 × 44.
     expect(code).toContain("relative flex min-h-12 w-12 items-center justify-center rounded-full");
   });

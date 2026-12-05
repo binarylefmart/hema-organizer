@@ -325,6 +325,7 @@ describe("balayage : chaque export d'un module « use server » porte une garde"
       "src/actions/admin.ts",
       "src/actions/ateliers.ts",
       "src/actions/auth.ts",
+      "src/actions/bureau.ts",
       "src/actions/evenements.ts",
       "src/actions/identite.ts",
       "src/actions/liens.ts",

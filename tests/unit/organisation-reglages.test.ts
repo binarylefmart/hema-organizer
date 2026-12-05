@@ -255,7 +255,8 @@ describe("l'identité du club : deux formulaires, deux actions", () => {
     ]) {
       expect(code).toContain(bouton);
     }
-    // Cinq formulaires, cinq boutons : aucun ne s'appelle « Enregistrer » tout court.
+    // Cinq formulaires, cinq boutons (le Drive est parti dans Espace admin → Bureau) : aucun ne
+    // s'appelle « Enregistrer » tout court.
     expect(code).not.toContain('bouton="Enregistrer"');
     expect(code.match(/<FormulaireAction/g)).toHaveLength(5);
   });

@@ -50,6 +50,9 @@ export const RATE_LIMITS = {
    * Import CSV de l'annuaire : lecture d'un fichier, décodage, puis une création de compte par
    * ligne. Le geste le plus coûteux de l'annuaire, et le plus rare — une rentrée, pas un écran.
    */
+  bureau_envoi_user: { max: 20, windowMs: 60 * 60 * 1000 },
+  bureau_reponse_user: { max: 30, windowMs: 60 * 60 * 1000 },
+  bureau_export_user: { max: 60, windowMs: 15 * 60 * 1000 },
   import_csv_user: { max: 10, windowMs: 15 * 60 * 1000 },
   /**
    * **Affiches servies par `/api/affiche/<sha256>.<ext>`**, route publique qui lit jusqu'à 4 Mo sur

@@ -60,16 +60,28 @@ describe("import CSV des membres", () => {
   it("ignore l'en-tête, met le rôle en majuscules et retire les guillemets", () => {
     const lignes = analyserCsvMembres(`prénom;nom;email;rôle\nChloé;Durand;chloe@ex.fr\n"David";"Lefèvre";"david@ex.fr";"instructeur"\n\n`);
     expect(lignes).toEqual([
-      { prenom: "Chloé", nom: "Durand", email: "chloe@ex.fr", role: "MEMBRE", ligne: 2 },
-      { prenom: "David", nom: "Lefèvre", email: "david@ex.fr", role: "INSTRUCTEUR", ligne: 3 },
+      { prenom: "Chloé", nom: "Durand", email: "chloe@ex.fr", role: "MEMBRE", bureau: false, ligne: 2 },
+      { prenom: "David", nom: "Lefèvre", email: "david@ex.fr", role: "INSTRUCTEUR", bureau: false, ligne: 3 },
     ]);
   });
 
   it("lit aussi bien un fichier à virgules, de la première ligne à la dernière", () => {
     const lignes = analyserCsvMembres(`prénom,nom,email,rôle\nChloé,Durand,chloe@ex.fr\n"David","Lefèvre","david@ex.fr","instructeur"\n\n`);
     expect(lignes).toEqual([
-      { prenom: "Chloé", nom: "Durand", email: "chloe@ex.fr", role: "MEMBRE", ligne: 2 },
-      { prenom: "David", nom: "Lefèvre", email: "david@ex.fr", role: "INSTRUCTEUR", ligne: 3 },
+      { prenom: "Chloé", nom: "Durand", email: "chloe@ex.fr", role: "MEMBRE", bureau: false, ligne: 2 },
+      { prenom: "David", nom: "Lefèvre", email: "david@ex.fr", role: "INSTRUCTEUR", bureau: false, ligne: 3 },
+    ]);
+  });
+});
+
+describe("import CSV : la colonne du bureau de l'association", () => {
+  it("lit une cinquième colonne facultative « bureau » (oui, x, 1)", () => {
+    const lignes = analyserCsvMembres(`Ana;B;a@ex.fr;MEMBRE;oui\nBob;C;b@ex.fr;INSTRUCTEUR;x\nCid;D;c@ex.fr;;non\nDan;E;d@ex.fr`);
+    expect(lignes.map((l) => [l.prenom, l.role, l.bureau])).toEqual([
+      ["Ana", "MEMBRE", true],
+      ["Bob", "INSTRUCTEUR", true],
+      ["Cid", "MEMBRE", false],
+      ["Dan", "MEMBRE", false],
     ]);
   });
 });

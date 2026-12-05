@@ -10,3 +10,10 @@
  * nomment un rôle au long.
  */
 export const LIBELLE_BUREAU = "admin";
+
+/**
+ * **Le mot du groupe « Bureau » de l'association** (`User.estBureau`) — qui, lui, se donne depuis
+ * l'annuaire (case de la ligne et de la fiche, geste en masse). À ne pas confondre avec « admin »
+ * ci-dessus, que le code appelle souvent « le bureau » par héritage.
+ */
+export const LIBELLE_GROUPE_BUREAU = "bureau";

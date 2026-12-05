@@ -216,11 +216,34 @@ export async function publierEvenement(evenementId: string, publie: boolean = tr
  * Pas de `revalidatePath` volontairement : la pastille s'éteint côté écran, et on ne veut pas
  * rafraîchir le panneau sous les doigts de la personne au moment où elle l'ouvre.
  */
+/**
+ * **Ouvrir une annonce la marque lue** (appel POST après l'affichage de sa page, jamais au rendu) :
+ * son point s'éteint dans le volet et la bulle de l'icône baisse.
+ */
+export async function marquerEvenementLu(evenementId: string): Promise<{ lu: boolean }> {
+  const user = await getCurrentUser();
+  if (!user || typeof evenementId !== "string" || evenementId.length > 64) return { lu: false };
+  try {
+    await db.evenementLu.upsert({
+      where: { userId_evenementId: { userId: user.id, evenementId } },
+      create: { userId: user.id, evenementId },
+      update: {},
+    });
+    revalidatePath("/", "layout");
+    return { lu: true };
+  } catch {
+    // Annonce effacée entre-temps : rien à marquer.
+    return { lu: false };
+  }
+}
+
+/** « Tout marquer comme lu » (pied du volet) : la visite d'aujourd'hui sert de nouvelle référence. */
 export async function marquerEvenementsVus(): Promise<void> {
   try {
     const user = await getCurrentUser();
     if (!user) return;
     await db.user.update({ where: { id: user.id }, data: { evenementsVusAt: new Date() } });
+    revalidatePath("/", "layout");
   } catch (e) {
     console.error("[evenements] impossible de mémoriser la dernière visite", e);
   }

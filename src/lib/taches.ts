@@ -1,4 +1,5 @@
 import { purgerAffichesOrphelines } from "./affiches";
+import { alerterEspaceBureau, alerterSuppressionsProchaines, publierMessagesProgrammes, purgerMessagesArchives } from "./bureau";
 import { purgerEvenementsAnciens } from "./evenements";
 import { purgerRateLimits } from "./auth/rate-limit";
 import { purgeExpiredSessions } from "./auth/session";
@@ -54,7 +55,7 @@ import { appliquerFuseauDuClub } from "./identite";
  * l'audit** : elle se lit ici, une fois, et se passe à `purgerNotifications` — c'est déjà la
  * requête que `purgerAudit` fait juste avant, et une purge n'a pas à deviner le réglage de l'autre.
  */
-export async function entretienQuotidien(now = new Date()): Promise<{ sessionsPurgees: number; liensEnvoyes: number; liensRenouveles: number; limiteursPurges: number; auditPurge: number; notificationsPurgees: number; alertesEffectif: number; rappelsPeriode: number; alertesActivation: number; evenementsPurges: number; affichesPurgees: number }> {
+export async function entretienQuotidien(now = new Date()): Promise<{ sessionsPurgees: number; liensEnvoyes: number; liensRenouveles: number; limiteursPurges: number; auditPurge: number; notificationsPurgees: number; alertesEffectif: number; rappelsPeriode: number; alertesActivation: number; evenementsPurges: number; affichesPurgees: number; messagesBureauPurges: number }> {
   const sessionsPurgees = await etape("purge des sessions", 0, () => purgeExpiredSessions());
   // **Avant** le renouvellement : un trimestre qui commence donne un lien neuf à chacun et révoque
   // les anciens. Les renouveler d'abord aurait expédié un second email à ceux dont le vieux lien
@@ -76,7 +77,13 @@ export async function entretienQuotidien(now = new Date()): Promise<{ sessionsPu
   const alertesActivation = await etape("alerte de période non activée", 0, () => alerterPeriodeNonActivee(now));
   const evenementsPurges = await etape("purge des vieilles annonces", 0, () => purgerEvenementsAnciens(now));
   const affichesPurgees = await etape("purge des affiches orphelines", 0, () => purgerAffichesOrphelines(now));
-  return { sessionsPurgees, liensEnvoyes, liensRenouveles, limiteursPurges, auditPurge, notificationsPurgees, alertesEffectif, rappelsPeriode, alertesActivation, evenementsPurges, affichesPurgees };
+  // Les messages du Bureau archivés au-delà de la conservation réglée, documents compris.
+  const messagesBureauPurges = await etape("purge des archives du Bureau", 0, () => purgerMessagesArchives(now));
+  // Un mois, deux semaines, une semaine puis la veille de l'effacement, le groupe Bureau est prévenu (avec le lien du Drive).
+  await etape("alerte d'effacement du Bureau", 0, () => alerterSuppressionsProchaines(now));
+  // Le garde-fou d'espace : documents à 80 % / 95 % de leur limite, ou disque presque plein.
+  await etape("alerte d'espace du Bureau", 0, () => alerterEspaceBureau(now));
+  return { sessionsPurgees, liensEnvoyes, liensRenouveles, limiteursPurges, auditPurge, notificationsPurgees, alertesEffectif, rappelsPeriode, alertesActivation, evenementsPurges, affichesPurgees, messagesBureauPurges };
 }
 
 /**
@@ -206,7 +213,7 @@ function planifierQuotidiennes(cron: Cron, fuseau: string): void {
     async () => {
       try {
         const r = await entretienQuotidien();
-        console.info(`[taches] entretien quotidien : ${r.sessionsPurgees} session(s) purgée(s), ${r.liensRenouveles} lien(s) renouvelé(s), ${r.auditPurge} entrée(s) d'audit purgée(s), ${r.notificationsPurgees} ligne(s) de journal de notification purgée(s), ${r.alertesEffectif} alerte(s) d'effectif, ${r.rappelsPeriode} rappel(s) de période suivante, ${r.evenementsPurges} annonce(s) de plus de 6 mois effacée(s), ${r.affichesPurgees} affiche(s) orpheline(s) effacée(s)`);
+        console.info(`[taches] entretien quotidien : ${r.sessionsPurgees} session(s) purgée(s), ${r.liensRenouveles} lien(s) renouvelé(s), ${r.auditPurge} entrée(s) d'audit purgée(s), ${r.notificationsPurgees} ligne(s) de journal de notification purgée(s), ${r.alertesEffectif} alerte(s) d'effectif, ${r.rappelsPeriode} rappel(s) de période suivante, ${r.evenementsPurges} annonce(s) de plus de 6 mois effacée(s), ${r.affichesPurgees} affiche(s) orpheline(s) effacée(s), ${r.messagesBureauPurges} message(s) du Bureau archivé(s) effacé(s)`);
       } catch (e) {
         console.error("[taches] entretien quotidien en échec", e);
       }
@@ -243,5 +250,7 @@ export async function demarrerTaches(): Promise<void> {
   // Chaque minute : l'heure du récap est un réglage modifiable, on la relit au lieu de figer un cron.
   // Le fuseau n'y joue pas : `estPassageEnvois` lit l'heure dans le fuseau courant à chaque passage.
   cron.schedule("* * * * *", () => void tickEnvois());
+  // Chaque minute aussi : les messages du Bureau programmés partent à l'heure dite.
+  cron.schedule("* * * * *", () => void publierMessagesProgrammes());
   console.info(`[taches] planification démarrée (sauvegarde à 03:30, entretien quotidien à 07:00, envois du soir à l'heure réglée — ${fuseauCourant()})`);
 }

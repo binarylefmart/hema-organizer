@@ -258,6 +258,43 @@ export async function definirRolesEnMasse(entree: unknown): Promise<ResultatRole
  * (la désactivation coupe les sessions, la suppression emporte tout par cascade — ni l'un ni l'autre
  * n'écrit à qui que ce soit). « Cinquante-cinq emails partis d'un clic sont un incident. »
  */
+const schemaGroupe = z.object({ membre: z.boolean(), userIds: z.array(identifiantSchema).min(1).max(SELECTION_MAX) });
+
+/**
+ * **Ajouter au groupe Bureau, ou en retirer, en masse.** Verrous **exactement** ceux de la case
+ * d'une ligne (`definirGroupeBureau`) : `members.manage`, `canEditUser`, jamais le compte du portail.
+ * Une seule transaction, une entrée d'audit par personne réellement modifiée (même action qu'à
+ * l'unité), et rien d'autre que `estBureau` n'est écrit.
+ */
+export async function definirGroupeBureauEnMasse(entree: unknown): Promise<ResultatRolesEnMasse> {
+  const acteur = await assertPermission("members.manage");
+  const lu = schemaGroupe.safeParse(entree);
+  if (!lu.success) return { erreur: "Sélection invalide." };
+  const { membre } = lu.data;
+  const identifiants = [...new Set(lu.data.userIds)];
+  const cibles = await db.user.findMany({
+    where: { id: { in: identifiants } },
+    orderBy: [{ prenom: "asc" }, { nom: "asc" }],
+    select: { id: true, prenom: true, nom: true, email: true, role: true, estAdmin: true, estBureau: true, actif: true, service: true },
+  });
+  const aEcrire = cibles.filter((c) => !estCompteDeService(c) && canEditUser(acteur, c) && c.estBureau !== membre);
+  const refuses = cibles.filter((c) => estCompteDeService(c) || !canEditUser(acteur, c)).length;
+  const dejas = cibles.length - aEcrire.length - refuses;
+  if (aEcrire.length > 0) {
+    await db.$transaction(aEcrire.map((c) => db.user.update({ where: { id: c.id }, data: { estBureau: membre } })));
+    for (const c of aEcrire) await audit(acteur, membre ? "membre.bureau_ajoute" : "membre.bureau_retire", c.id, { nom: `${c.prenom} ${c.nom}`, enMasse: true });
+    revalidatePath("/admin/membres");
+  }
+  const n = aEcrire.length;
+  const morceaux = [
+    n === 0 ? "Aucun changement." : `${n} compte${n > 1 ? "s" : ""} ${membre ? "ajouté" : "retiré"}${n > 1 ? "s" : ""} ${membre ? "au" : "du"} bureau.`,
+    ...(dejas > 0 ? [`${dejas} ${dejas > 1 ? "l'étaient" : "l'était"} déjà.`] : []),
+    ...(refuses > 0 ? [`${refuses} compte${refuses > 1 ? "s" : ""} écarté${refuses > 1 ? "s" : ""} (compte du portail, ou non modifiable).`] : []),
+    ...(identifiants.length > cibles.length ? [`${identifiants.length - cibles.length} introuvable(s).`] : []),
+  ];
+  return { succes: morceaux.join(" ") };
+}
+
 export type ResultatGesteEnMasse = { succes?: string; erreur?: string };
 
 /** Le plafond et la forme d'un identifiant sont ceux des deux autres gestes de masse (voir plus haut). */

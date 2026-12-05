@@ -28,6 +28,10 @@ model User {
   /// association. Les droits, eux, ne changent pas : un administrateur a tous ceux de la matrice
   /// (`can`, `src/lib/permissions.ts`), quel que soit son rôle de base.
   estAdmin                 Boolean   @default(false)
+  /// **Membre du bureau de l'association** (président, trésorier, secrétaire…), en supplément du rôle
+  /// de base — à ne pas confondre avec `estAdmin` (l'administration technique). Seul ce groupe écrit
+  /// depuis la page Bureau ; tous les autres la lisent.
+  estBureau                Boolean   @default(false)
   passwordHash             String?
   /// Double authentification (TOTP) des administrateurs : secret chiffré (AES-GCM), null = pas encore configurée
   totpSecret               String?
@@ -93,23 +97,27 @@ model User {
   periodes            PeriodMember[]
   periodesAnimees     PeriodInstructeur[]
   seancesAnimees      SessionInstructeur[]
-  partiesAnimees      SessionPartie[]         @relation("PartieInstructeur")
+  partiesAnimees      SessionPartie[]             @relation("PartieInstructeur")
   /// Les parties où la personne **assiste** celui qui mène (second instructeur) : une relation
   /// distincte de `partiesAnimees` parce que les deux colonnes pointent vers la même table et que
   /// Prisma exige alors un nom de relation de chaque côté.
-  partiesAssistees    SessionPartie[]         @relation("PartieInstructeurSecond")
-  partiesModifiees    SessionPartie[]         @relation("PartieModifiePar")
-  templatesMenes      CoursTemplateElement[]  @relation("TemplateInstructeur")
-  templatesAssistes   CoursTemplateElement[]  @relation("TemplateInstructeurSecond")
+  partiesAssistees    SessionPartie[]             @relation("PartieInstructeurSecond")
+  partiesModifiees    SessionPartie[]             @relation("PartieModifiePar")
+  templatesMenes      CoursTemplateElement[]      @relation("TemplateInstructeur")
+  templatesAssistes   CoursTemplateElement[]      @relation("TemplateInstructeurSecond")
   attendances         Attendance[]
   choixCours          AttendanceChoix[]
-  historiqueReponses  AttendanceChange[]      @relation("HistoriqueReponseDe")
-  nonSignales         DesistementNonSignale[] @relation("NonSignaleDe")
-  nonSignalesNotes    DesistementNonSignale[] @relation("NonSignaleAuteur")
-  reponsesEcrites     AttendanceChange[]      @relation("HistoriqueReponseAuteur")
+  historiqueReponses  AttendanceChange[]          @relation("HistoriqueReponseDe")
+  nonSignales         DesistementNonSignale[]     @relation("NonSignaleDe")
+  nonSignalesNotes    DesistementNonSignale[]     @relation("NonSignaleAuteur")
+  messagesBureau      MessageBureau[]             @relation("MessageBureauAuteur")
+  messagesRecus       MessageBureauDestinataire[]
+  reponsesBureau      ReponseBureau[]
+  evenementsLus       EvenementLu[]
+  reponsesEcrites     AttendanceChange[]          @relation("HistoriqueReponseAuteur")
   ateliers            Atelier[]
-  ateliersAnimes      Atelier[]               @relation("AtelierAnimateur")
-  ateliersSeconde     Atelier[]               @relation("AtelierAnimateurSecond")
+  ateliersAnimes      Atelier[]                   @relation("AtelierAnimateur")
+  ateliersSeconde     Atelier[]                   @relation("AtelierAnimateurSecond")
   invitations         Invitation[]
   authSessions        AuthSession[]
   passwordResetTokens PasswordResetToken[]
@@ -159,12 +167,13 @@ model Period {
   /// l'équipe (séances, planning) ; envoyer les liens, c'est ouvrir l'application aux membres.
   liensEnvoyesLe DateTime?
 
-  creneaux     Creneau[]
-  membres      PeriodMember[]
-  instructeurs PeriodInstructeur[]
-  sessions     Session[]
-  invitations  Invitation[]
-  datesExclues PeriodDateExclue[]
+  creneaux       Creneau[]
+  membres        PeriodMember[]
+  messagesBureau MessageBureau[]
+  instructeurs   PeriodInstructeur[]
+  sessions       Session[]
+  invitations    Invitation[]
+  datesExclues   PeriodDateExclue[]
 }
 
 /// Date **écartée à la main** de la génération des séances d'une période : une semaine de vacances,
@@ -660,7 +669,8 @@ model Evenement {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  creePar User? @relation(fields: [creeParId], references: [id], onDelete: SetNull)
+  creePar  User?         @relation(fields: [creeParId], references: [id], onDelete: SetNull)
+  lectures EvenementLu[]
 
   @@index([dateDebut])
 }
@@ -705,4 +715,124 @@ model CoursTemplateElement {
   instructeurSecond User?         @relation("TemplateInstructeurSecond", fields: [instructeurSecondId], references: [id], onDelete: SetNull)
 
   @@index([templateId, ordre])
+}
+
+/// **Un message du Bureau** (`/bureau`) : ce que l'encadrement et le bureau transmettent au club — une
+/// annonce, ou des documents accompagnés d'un mot. Les membres le lisent (lecture seule) s'ils en sont
+/// destinataires. `cible` vaut TOUS (tous les comptes actifs), INSTRUCTEURS (rôle de base instructeur
+/// et bureau) ou CHOIX (les personnes de `destinataires`). Pour TOUS et INSTRUCTEURS, la liste des
+/// destinataires est **figée à l'envoi** dans `destinataires` aussi : qui arrive après ne lit pas un
+/// message qui ne lui était pas adressé.
+model MessageBureau {
+  id               String    @id @default(cuid())
+  auteurId         String?
+  titre            String
+  corps            String    @default("")
+  cible            String    @default("TOUS")
+  /// Paramètre de la cible : l'identifiant de la période (PERIODE) ou le nombre de jours (ABSENTS).
+  cibleParam       String    @default("")
+  /// BROUILLON (rangé, rien n'est parti), PROGRAMME (part à `programmeLe`), PUBLIE.
+  statut           String    @default("PUBLIE")
+  /// Moment de la publication (lu par l'écran et l'archivage) ; nul tant que rien n'est parti.
+  publieLe         DateTime?
+  programmeLe      DateTime?
+  /// Canaux cochés par l'auteur ("email,push"), gardés pour un envoi programmé ou un brouillon publié.
+  canaux           String    @default("")
+  categorie        String    @default("GENERAL")
+  /// Épinglé en tête de page : jamais archivé ni effacé tant qu'il l'est.
+  epingle          Boolean   @default(false)
+  /// Les destinataires peuvent répondre (case cochée par l'auteur avant la publication).
+  reponsesOuvertes Boolean   @default(false)
+  /// L'auteur demande à chacun de confirmer sa lecture (« J'ai lu »).
+  accuseDemande    Boolean   @default(false)
+  modifieLe        DateTime?
+  /// Archivage choisi à la main : vrai = archivé (depuis `archiveManuelLe`), faux = gardé en cours
+  /// malgré la fin de sa période, nul = suit sa période (`src/lib/bureau-archives.ts`).
+  archiveManuel    Boolean?
+  archiveManuelLe  DateTime?
+  /// La période dans laquelle le message a été envoyé : elle décide de son archivage puis de son
+  /// effacement (`src/lib/bureau-archives.ts`). Nulle = hors période.
+  periodId         String?
+  /// Vrai : déposé depuis l'onglet Documents **sans message** — le porteur de ces documents (qui les
+  /// lit, quand ils s'archivent). Jamais montré parmi les messages, jamais compté non lu.
+  documentsSeuls   Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+
+  auteur        User?                       @relation("MessageBureauAuteur", fields: [auteurId], references: [id], onDelete: SetNull)
+  periode       Period?                     @relation(fields: [periodId], references: [id], onDelete: SetNull)
+  destinataires MessageBureauDestinataire[]
+  documents     DocumentBureau[]
+  reponses      ReponseBureau[]
+
+  @@index([createdAt])
+  @@index([statut, programmeLe])
+  @@index([periodId])
+}
+
+model MessageBureauDestinataire {
+  messageId String
+  userId    String
+  /// Première ouverture de la page Bureau après la publication (la bulle de l'en-tête compte les nuls).
+  luLe      DateTime?
+  /// « J'ai lu », quand l'auteur l'a demandé.
+  accuseLe  DateTime?
+  /// Dernière relance envoyée à cette personne pour sa confirmation de lecture.
+  relanceLe DateTime?
+
+  message MessageBureau @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
+}
+
+/// Un document joint à un message du Bureau. Le fichier vit sur le disque, à côté de la base
+/// (`documents/<sha256>.<ext>`, adressé par son contenu) ; `nom` est le nom d'origine, nettoyé, rendu
+/// au téléchargement.
+model DocumentBureau {
+  id            String    @id @default(cuid())
+  messageId     String
+  nom           String
+  type          String
+  taille        Int
+  fichier       String
+  /// Archivage choisi à la main pour ce document seul : vrai = archivé (depuis `archiveLe`), faux =
+  /// gardé en cours, nul = suit son message. C'est ce qui permet de dissocier un document du message.
+  archiveManuel Boolean?
+  archiveLe     DateTime?
+  createdAt     DateTime  @default(now())
+
+  message MessageBureau @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+}
+
+/// Une réponse d'un destinataire à un message du Bureau (quand l'auteur les a ouvertes). Visible de
+/// l'encadrement et des destinataires du message ; texte brut, borné.
+model ReponseBureau {
+  id        String   @id @default(cuid())
+  messageId String
+  auteurId  String?
+  texte     String
+  createdAt DateTime @default(now())
+
+  message MessageBureau @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  auteur  User?         @relation(fields: [auteurId], references: [id], onDelete: SetNull)
+
+  @@index([messageId, createdAt])
+}
+
+/// **Une annonce d'événement ouverte par quelqu'un** : c'est ce qui éteint son point « non lu » dans le
+/// volet et fait baisser la bulle. Les annonces publiées avant la dernière visite du volet d'avant ce
+/// suivi (`User.evenementsVusAt`) comptent comme lues, sans ligne ici.
+model EvenementLu {
+  userId      String
+  evenementId String
+  luLe        DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evenement Evenement @relation(fields: [evenementId], references: [id], onDelete: Cascade)
+
+  @@id([userId, evenementId])
+  @@index([evenementId])
 }

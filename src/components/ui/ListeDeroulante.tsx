@@ -195,7 +195,12 @@ export function ListeDeroulante({ id, libelleId, libelle, valeur, entrees, onCho
     // plafond : réserver 18 rem pour une liste de quatre niveaux faisait monter la page de 288 px
     // pour un panneau qui en occupe 150, et la case visée n'était plus sous le doigt.
     const hauteur = (hauteurListeRem(entrees.length) + (cherchable ? RECHERCHE_REM : 0) + MARGE_REM) * remEnPixels();
-    const manque = hauteur - (window.innerHeight - rect.bottom);
+    // **La barre d'onglets du bas du téléphone** (`NavBas`, fixée) couvre le bas de la fenêtre : la
+    // place qui compte s'arrête au-dessus d'elle. Sans cela, « Que veux-tu faire ? » en bas de page
+    // ouvrait ses dernières entrées sous la barre, hors d'atteinte.
+    const nav = document.querySelector<HTMLElement>('nav[aria-label="Menu principal"]');
+    const barreDuBas = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().height : 0;
+    const manque = hauteur - (window.innerHeight - barreDuBas - rect.bottom);
     if (manque > 0) window.scrollBy(0, manque);
     // `entrees.length` et non `visibles.length` : la recherche est vide à l'ouverture, et la place ne
     // doit pas se recalculer à chaque lettre — la page sauterait pendant qu'on cherche un nom.
@@ -474,6 +479,10 @@ export function ListeDeroulante({ id, libelleId, libelle, valeur, entrees, onCho
               );
             })}
           </ul>
+          {/* Une cale invisible sous le panneau, de la hauteur de la barre du bas (téléphone) : elle
+              allonge la page d'autant quand la liste dépasse son pied, pour qu'on puisse toujours
+              faire défiler la dernière entrée au-dessus de la barre. */}
+          <div aria-hidden className="pointer-events-none absolute left-0 top-full hidden h-28 w-px ordi:hidden tel:block" />
         </div>
       )}
     </div>

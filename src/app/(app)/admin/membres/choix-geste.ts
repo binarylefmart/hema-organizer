@@ -168,6 +168,8 @@ export function libelleBouton(geste: GesteSelection, nombre: number, role?: { li
     case "reactiver":
       return `Réactiver ${pluriel(nombre, "compte")}`;
     case "role":
+      if (role?.libelle.startsWith("Ajouter au bureau")) return `Ajouter ${pluriel(nombre, "compte")} au bureau`;
+      if (role?.libelle.startsWith("Retirer du bureau")) return `Retirer ${pluriel(nombre, "compte")} du bureau`;
       return role ? `Passer ${pluriel(role.changent, "compte")} en ${role.libelle}` : "Changer le rôle";
     case "supprimer":
       return `Supprimer ${pluriel(nombre, "compte")}`;

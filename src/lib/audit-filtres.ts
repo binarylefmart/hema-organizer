@@ -27,6 +27,8 @@ export const RACCOURCIS_AUDIT = [
   { q: "presence.desistement_anticipe", label: "désistements anticipés", prefixes: ["presence.desistement_anticipe"] },
   // Les alertes envoyées aux instructeurs (et celles qui n'ont pas été remises), les deux fenêtres.
   { q: "notification.desistement", label: "alertes de désistement", prefixes: ["notification.desistement"] },
+  // Le Bureau : messages envoyés, programmés, modifiés, épinglés, effacés, réponses, confirmations.
+  { q: "bureau.", label: "bureau", prefixes: ["bureau."] },
 ] as const;
 
 export const TRIS_AUDIT = { recent: "Plus récent d'abord", ancien: "Plus ancien d'abord", personne: "Par personne" } as const;

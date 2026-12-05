@@ -25,6 +25,8 @@ export type CurrentUser = {
    * tairait — elle laisserait passer, ou fermerait, sans rien dire.
    */
   estAdmin: boolean;
+  /** Membre du **groupe Bureau** de l'association (page Bureau), en supplément du rôle de base. */
+  estBureau?: boolean;
   /**
    * **Le compte global créé au déploiement** (`ADMIN_EMAIL`), et lui seul. Ce n'est la personne de
    * personne : il est exclu des listes nominatives, des effectifs et des envois, et aucun geste de
@@ -158,6 +160,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     email: u.email,
     role: u.role,
     estAdmin: u.estAdmin,
+    estBureau: u.estBureau,
     // La ligne entière du compte est déjà chargée (`include: { user: true }`) : aucune requête de plus.
     service: u.service,
     actif: u.actif,

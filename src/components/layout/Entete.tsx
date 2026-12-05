@@ -2,11 +2,13 @@ import { cache } from "react";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { accesAdminRegle, compteAcces, peutReglerSonAcces } from "@/lib/auth/acces-admin";
 import { can, isStaff } from "@/lib/permissions";
-import { evenementsAVenir, evenementsPasses, nombreEvenementsNouveaux } from "@/lib/evenements";
+import { evenementsAVenir, evenementsPasses, idsEvenementsNonLus } from "@/lib/evenements";
 import { identite } from "@/lib/identite";
 import { PanneauEvenements, type ApercuEvenement } from "@/components/evenements/PanneauEvenements";
 import { LienAccueil } from "./LienAccueil";
 import { NavBas, NavEntete, type Onglet } from "./Navigation";
+import { apercusEntete } from "@/lib/bureau";
+import { PanneauBureau } from "@/components/bureau/PanneauBureau";
 
 export type AccesAdmin = {
   /** Membre du bureau qui règle son accès sur `/admin/activer` (`peutReglerSonAcces`, compte du portail compris) */
@@ -36,8 +38,9 @@ export const accesAdmin = cache(async (user: CurrentUser): Promise<AccesAdmin> =
 const APERCUS_MAX = 20;
 
 /** Seuls les champs que le volet affiche traversent la frontière serveur → client. */
-function apercus(liste: readonly ApercuEvenement[]): ApercuEvenement[] {
+function apercus(liste: readonly ApercuEvenement[], nonLus: ReadonlySet<string> = new Set()): ApercuEvenement[] {
   return liste.slice(0, APERCUS_MAX).map((e) => ({
+    nonLu: nonLus.has(e.id),
     id: e.id,
     nom: e.nom,
     dateDebut: e.dateDebut,
@@ -70,8 +73,8 @@ function apercus(liste: readonly ApercuEvenement[]): ApercuEvenement[] {
  * les champs affichés — le texte des annonces, lui, reste sur le serveur.
  */
 const voletEvenements = cache(async (user: CurrentUser) => {
-  const [aVenir, passes, nouveautes] = await Promise.all([evenementsAVenir(user), evenementsPasses(user), nombreEvenementsNouveaux(user)]);
-  return { aVenir: apercus(aVenir), passes: apercus(passes), peutCreer: can(user, "evenements.creer_supprimer"), nouveautes };
+  const [aVenir, passes, nonLus] = await Promise.all([evenementsAVenir(user), evenementsPasses(user), idsEvenementsNonLus(user)]);
+  return { aVenir: apercus(aVenir, nonLus), passes: apercus(passes), peutCreer: can(user, "evenements.creer_supprimer"), nouveautes: nonLus.size };
 });
 
 /**
@@ -105,6 +108,10 @@ export async function Entete({ user }: { user: CurrentUser }) {
   // d'encadrement : un admin qui organise un cours n'a pas à passer devant la porte des réglages.
   const equipe: Onglet | null = isStaff(user) ? { href: "/gestion", label: "Espace instructeur", icone: "bouclier" } : null;
   const profil: Onglet = { href: "/profil", label: "Profil", icone: "personne" };
+  // **Le Bureau** (`/bureau`) : pour tout le monde. Le groupe Bureau y écrit au club ; les autres y relisent
+  // les messages et les documents qui lui ont été adressés.
+  // Le volet du parchemin : les derniers messages du Bureau en aperçu, et les non lus.
+  const bureau = await apercusEntete(user).catch(() => ({ apercus: [], nonLus: 0 }));
   // L'espace admin : sa roue crantée à lui, distincte de l'écu de l'espace instructeur. L'entrée
   // n'existe que pendant l'élévation — c'est son existence, et non sa couleur, qui dit qu'on est
   // connecté en tant qu'administrateur.
@@ -130,6 +137,8 @@ export async function Entete({ user }: { user: CurrentUser }) {
               <span className="mx-1 h-6 w-px bg-encre-texte/30" aria-hidden />
             </span>
             <PanneauEvenements aVenir={volet.aVenir} passes={volet.passes} peutCreer={volet.peutCreer} nouveautes={volet.nouveautes} ecu={club.ecu} />
+            {/* Le Bureau : un volet comme celui des événements (aperçus, puis la porte de l'espace). */}
+            <PanneauBureau apercus={bureau.apercus} nonLus={bureau.nonLus} equipe={can(user, "bureau.envoyer")} />
             {equipe && <NavEntete onglets={[equipe]} iconesSeules />}
             {/* **L'espace admin, quand il est ouvert** : son entrée à lui, avec son icône à lui.
                 La roue crantée dit « réglages » sans rien à apprendre, et surtout elle ne se

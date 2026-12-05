@@ -27,7 +27,8 @@ export function ImportCsv({ periodes }: { periodes: Array<{ id: string; nom: str
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
       <p className="text-sm text-texte-secondaire">
-        Une ligne par personne : <code>prénom;nom;email;rôle</code> (rôle facultatif : MEMBRE ou INSTRUCTEUR). Les emails déjà connus sont ignorés.
+        Une ligne par personne : <code>prénom;nom;email;rôle;bureau</code> (rôle facultatif : MEMBRE ou INSTRUCTEUR ; bureau facultatif : « oui » pour
+        le bureau de l&apos;association). Les emails déjà connus sont ignorés.
       </p>
       <p className="text-sm text-texte-secondaire">
         L&apos;email peut rester vide : la personne entre dans l&apos;effectif et compte dans les taux, mais elle n&apos;aura pas de lien personnel —
