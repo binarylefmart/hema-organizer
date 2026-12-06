@@ -22,7 +22,7 @@ function Detail({ intitule, children }: { intitule: string; children: React.Reac
 /**
  * **Un envoi programmé, en détail** (onglet « Programmés ») : quand il part, à qui, par quels canaux,
  * avec quelles options, et ce qu'il contient. Gestes : « Que veux-tu faire ? », comme sur un
- * événement (publier maintenant, modifier dans « Écrire », remettre en brouillon, effacer).
+ * événement (publier maintenant, modifier dans le formulaire, remettre en brouillon, effacer).
  */
 export function CarteProgramme({ message: m }: { message: MessageLu }) {
   const auteur = m.auteur ? `${m.auteur.prenom} ${m.auteur.nom}`.trim() : "Compte effacé";

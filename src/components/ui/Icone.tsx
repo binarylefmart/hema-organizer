@@ -35,6 +35,8 @@ const TRACES = {
   // ni avec l'épée des présences, ni avec l'outil de l'atelier.
   etendard: "M6 3v18M6 5h13l-2.5 3.5L19 12H6",
   // Lien vers l'extérieur : la flèche qui sort du cadre (publications, billetteries)
+  // Un dossier (le Drive du club).
+  dossier: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18",
   lienExterne: "M14 4h6v6M20 4l-8 8M18 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5",
   // Partage : les trois nœuds reliés, le symbole que tout le monde reconnaît
   partage: "M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4",

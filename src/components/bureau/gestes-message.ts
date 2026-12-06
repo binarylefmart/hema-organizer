@@ -40,10 +40,10 @@ export function gestesMessage(m: EtatMessage, options: OptionsGestes = {}): Gest
   if (!(publie && options.formulaireSurPlace)) g.push({
     geste: "modifier",
     libelle: publie ? "Modifier le message" : m.statut === "PROGRAMME" ? "Modifier l'envoi programmé" : "Reprendre le brouillon",
-    bouton: publie ? "Modifier le message" : "Ouvrir dans « Écrire »",
+    bouton: publie ? "Modifier le message" : "Ouvrir dans le formulaire",
     explication: publie
       ? { titre: "Le titre, le texte et la catégorie se corrigent.", phrases: ["Aucune notification ne repart : les destinataires verront « modifié le… »."] }
-      : { titre: "Le message se recharge dans « Écrire ».", phrases: ["Tout se change : texte, documents, destinataires, canaux, options, date d'envoi."] },
+      : { titre: "Le message se recharge dans le formulaire.", phrases: ["Tout se change : texte, documents, destinataires, canaux, options, date d'envoi."] },
     fait: "Ouverture…",
   });
   if (publie) {

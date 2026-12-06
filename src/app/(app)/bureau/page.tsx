@@ -5,30 +5,27 @@ import { requireUser } from "@/lib/auth/current-user";
 import {
   absentsDepuis,
   canauxProposes,
-  getLienDrive,
   getReglagesBureau,
   membresDePeriode,
   messagesLisibles,
   personnesJoignables,
-  versApercu,
-  type ApercuMessage,
 } from "@/lib/bureau";
-import { grouperArchivesParAnnee } from "@/lib/bureau-archives";
 import { ABSENCE_JOURS, LIBELLES_CATEGORIE } from "@/lib/bureau-documents";
 import { db } from "@/lib/db";
-import { formatDateLongue, formatHorodatage } from "@/lib/dates";
+import { formatHorodatage } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import type { BrouillonForm } from "@/components/bureau/FormulaireMessage";
 import { EspaceEcriture } from "@/components/bureau/EspaceEcriture";
+import { ListeBrouillons } from "@/components/bureau/ListeBrouillons";
+import { FilMessages } from "@/components/bureau/FilMessages";
+import { BoutonCrayon } from "@/components/ui/BoutonCrayon";
 import { CarteProgramme } from "@/components/bureau/CarteProgramme";
 import { fuseauCourant } from "@/lib/fuseau";
-import { ListeApercus } from "@/components/bureau/ApercuMessage";
 import { BasculeArchives } from "@/components/bureau/BasculeArchives";
 import { ListeDocuments } from "@/components/bureau/ListeDocuments";
 import { DeposerDocuments } from "@/components/bureau/DeposerDocuments";
 import { LIBELLES_ONGLET, lienOnglet, lireOnglet, ongletsPour, type OngletBureau } from "@/lib/bureau-onglets";
 import { Alerte } from "@/components/ui/Alerte";
-import { boutonClasses, LienBouton } from "@/components/ui/Bouton";
 import { Icone } from "@/components/ui/Icone";
 
 export const metadata: Metadata = { title: "Bureau" };
@@ -51,15 +48,14 @@ export default async function PageBureau({ searchParams }: Props) {
   const equipe = can(user, "bureau.envoyer");
   // **L'espace Bureau est au seul groupe Bureau**. Les autres lisent le fil complet
   // (`/bureau/fil`) et la page de chaque message, où se téléchargent les pièces jointes.
-  if (!equipe) redirect(vue === "archives" || vue === "anciens" ? "/bureau/fil?quand=archives" : "/bureau/fil");
+  // Les archives s'ouvrent par la bascule (`?quand=archives`) ; les anciennes adresses (`?vue=archives`) y mènent.
+  const archivesDemandees = quand === "archives" || vue === "archives" || vue === "anciens";
+  if (!equipe) redirect(archivesDemandees && vue !== "documents" ? "/bureau/fil?quand=archives" : "/bureau/fil");
   const onglet = lireOnglet(vue, equipe);
   const messages = await messagesLisibles(user);
   // Les documents déposés seuls ont un porteur caché : jamais parmi les messages.
   const publies = messages.filter((m) => m.statut === "PUBLIE" && !m.documentsSeuls);
   const enAttente = messages.filter((m) => m.statut !== "PUBLIE");
-  const archives = publies.filter((m) => m.archive);
-  // Les listes ne montrent que des aperçus : un appui ouvre la page du message, seul.
-  const apercus = (liste: Lus) => liste.map((m) => versApercu(m, user.id));
 
   return (
     <div className="flex flex-col gap-5">
@@ -75,9 +71,9 @@ export default async function PageBureau({ searchParams }: Props) {
 
       {/* **Un onglet par outil** : la page n'empile plus formulaire, brouillons,
           messages et archives les uns sous les autres. */}
-      {/* Au téléphone : une grille de trois cases, l'icône au-dessus du mot entier, à 16 px ; sur ordinateur, des pastilles. Pas de compte en bulle
+      {/* Au téléphone : une grille de deux cases sur deux, l'icône au-dessus du mot entier, à 16 px ; sur ordinateur, des pastilles. Pas de compte en bulle
           sur les onglets (Delta : « je ne comprends pas pourquoi il y a des pastilles avec des chiffres »). */}
-      <nav className="grid grid-cols-3 gap-1.5 ordi:flex ordi:flex-wrap ordi:gap-2" aria-label="Outils du Bureau">
+      <nav className="grid grid-cols-2 gap-1.5 ordi:flex ordi:flex-wrap ordi:gap-2" aria-label="Outils du Bureau">
         {ongletsPour(equipe).map((o) => {
           const actif = o === onglet;
           return (
@@ -96,20 +92,36 @@ export default async function PageBureau({ searchParams }: Props) {
 
       {onglet === "ecrire" && <Formulaire enAttente={enAttente} reprendre={brouillon} />}
 
+      {onglet === "brouillons" && (
+        <ListeBrouillons
+          brouillons={enAttente
+            .filter((m) => m.statut === "BROUILLON")
+            .map((m) => ({
+              id: m.id,
+              titre: m.titre,
+              auteur: m.auteur ? `${m.auteur.prenom} ${m.auteur.nom}`.trim() : "Compte effacé",
+              creeLe: formatHorodatage(m.modifieLe ?? m.createdAt).replace(/:\d{2}$/, ""),
+              categorieLibelle: LIBELLES_CATEGORIE[m.categorie],
+              documents: m.documents.length,
+            }))}
+        />
+      )}
+
+      {/* **Le crayon flottant ouvre le formulaire** (au lieu d'un onglet « Écrire ») ; le rond du Drive,
+          s'il est réglé, est posé sous lui par la mise en page. */}
+      {equipe && onglet !== "ecrire" && <BoutonCrayon href="/bureau?vue=ecrire" libelle="Écrire un message" />}
+
       {onglet === "programmes" && <VueProgrammes programmes={enAttente.filter((m) => m.statut === "PROGRAMME")} />}
 
-      {onglet === "messages" && <VueMessages messages={publies.filter((m) => !m.archive)} equipe={equipe} apercus={apercus} />}
-
-      {onglet === "archives" && <VueArchives archives={archives} equipe={equipe} apercus={apercus} />}
+      {/* **La même vue que le fil, pour tout le monde** (`FilMessages`) : bascule En cours / Archivés. */}
+      {onglet === "messages" && (
+        <FilMessages messages={publies} archives={archivesDemandees} href={(a) => (a ? "/bureau?quand=archives" : "/bureau")} userId={user.id} />
+      )}
 
       {onglet === "documents" && (
         <>
-          {/* **Le Drive du club vit ici** (Delta : en tête de page, « pas très ergonomique ») : avec les
-              documents, à côté de la bascule, là où l'on décide de ce qu'on garde. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <BasculeArchives archives={quand === "archives"} href={(a) => (a ? "/bureau?vue=documents&quand=archives" : "/bureau?vue=documents")} />
-            <BoutonDrive estAdmin={user.estAdmin} />
-          </div>
+          {/* Le Drive du club : le rond flottant, en bas à droite (`BoutonDriveFlottant`). */}
+          <BasculeArchives archives={quand === "archives"} href={(a) => (a ? "/bureau?vue=documents&quand=archives" : "/bureau?vue=documents")} />
           {quand !== "archives" && <DeposerDocuments messages={publies.filter((m) => !m.archive).map((m) => ({ id: m.id, titre: m.titre }))} />}
           <ListeDocuments messages={messages} archives={quand === "archives"} gerer />
         </>
@@ -118,121 +130,15 @@ export default async function PageBureau({ searchParams }: Props) {
   );
 }
 
-const ICONES_ONGLET: Record<OngletBureau, "parchemin" | "crayon" | "horloge" | "calendrier" | "telecharger"> = {
+const ICONES_ONGLET: Record<OngletBureau, "parchemin" | "livre" | "horloge" | "telecharger"> = {
   messages: "parchemin",
-  ecrire: "crayon",
+  brouillons: "livre",
   programmes: "horloge",
-  archives: "calendrier",
   documents: "telecharger",
 };
 
-/** Le Drive du club, toujours montré à le groupe Bureau : réglé, il y mène ; sinon il le dit. */
-async function BoutonDrive({ estAdmin }: { estAdmin: boolean }) {
-  const lien = await getLienDrive();
-  if (lien) {
-    return (
-      <a href={lien} target="_blank" rel="noopener noreferrer" className={boutonClasses("secondaire")}>
-        <Icone nom="lienExterne" taille={20} />
-        Drive du club
-      </a>
-    );
-  }
-  if (estAdmin) {
-    return (
-      <LienBouton href="/admin/bureau#drive" variante="secondaire">
-        <Icone nom="lienExterne" taille={20} />
-        Drive du club : régler le lien
-      </LienBouton>
-    );
-  }
-  return (
-    <span
-      className={`${boutonClasses("secondaire")} cursor-not-allowed opacity-60`}
-      aria-disabled="true"
-      title="Le bureau n'a pas encore réglé le lien du Drive"
-    >
-      <Icone nom="lienExterne" taille={20} />
-      Drive du club (lien à régler)
-    </span>
-  );
-}
 
 type Lus = Awaited<ReturnType<typeof messagesLisibles>>;
-type Apercus = (liste: Lus) => ApercuMessage[];
-
-/** L'onglet « Messages » : les épinglés en tête, puis ceux de la période. */
-function VueMessages({ messages, equipe, apercus }: { messages: Lus; equipe: boolean; apercus: Apercus }) {
-  const epingles = messages.filter((m) => m.epingle);
-  const courants = messages.filter((m) => !m.epingle);
-  return (
-    <>
-      {epingles.length > 0 && (
-        <Section titre="Épinglés" id="epingles">
-          <ListeApercus apercus={apercus(epingles)} />
-        </Section>
-      )}
-      <Section titre={equipe ? "Messages de la période" : "Mes messages"} id="messages">
-        {courants.length === 0 ? (
-          <Alerte type="info">{equipe ? "Aucun message envoyé pendant cette période." : "Aucun message pour toi en ce moment."}</Alerte>
-        ) : (
-          <ListeApercus apercus={apercus(courants)} />
-        )}
-      </Section>
-    </>
-  );
-}
-
-/** L'onglet « Archivés » : par année, puis par période, en menus dépliants. */
-function VueArchives({ archives, equipe, apercus }: { archives: Lus; equipe: boolean; apercus: Apercus }) {
-  const annees = grouperArchivesParAnnee(archives);
-  if (annees.length === 0) return <Alerte type="info">Aucun message archivé.</Alerte>;
-  return (
-    <Section titre="Messages archivés" id="archives">
-      <p className="text-sm text-texte-secondaire tel:hidden">
-        Les messages des périodes terminées, par année puis par période. Ils sont effacés avec leurs documents au bout du délai réglé par le club (deux ans au
-        plus){equipe ? " ; le bureau est prévenu un mois, deux semaines, une semaine puis la veille" : ""}. Un message épinglé ne l&apos;est jamais.
-      </p>
-      {annees.map((a, rang) => (
-        <details key={a.annee} open={rang === 0} className="group/annee rounded-2xl border border-bordure bg-surface-douce">
-          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-            <Icone nom="calendrier" taille={22} className="shrink-0 text-primaire" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-lg font-semibold">{a.annee}</span>
-              <span className="block text-sm text-texte-secondaire">
-                {a.nombre} message{a.nombre > 1 ? "s" : ""} · {a.periodes.length} période{a.periodes.length > 1 ? "s" : ""}
-              </span>
-            </span>
-            <Icone nom="chevronBas" taille={22} className="shrink-0 transition-transform group-open/annee:rotate-180" />
-          </summary>
-          <div className="flex flex-col gap-3 border-t border-bordure/60 p-3">
-            {a.periodes.map((g) => {
-              const efface = g.messages.map((m) => m.effaceLe).filter(Boolean).sort()[0];
-              const n = g.messages.length;
-              return (
-                <details key={g.cle} className="group rounded-2xl border border-bordure bg-surface shadow-carte">
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-                    <Icone nom="parchemin" taille={22} className="shrink-0 text-primaire" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">{g.titre}</span>
-                      <span className="block text-sm text-texte-secondaire">
-                        {n} message{n > 1 ? "s" : ""}
-                        {efface && ` · effacement à partir du ${formatDateLongue(efface).toLowerCase()}`}
-                      </span>
-                    </span>
-                    <Icone nom="chevronBas" taille={22} className="shrink-0 transition-transform group-open:rotate-180" />
-                  </summary>
-                  <div className="border-t border-bordure/60 p-3">
-                    <ListeApercus apercus={apercus(g.messages)} />
-                  </div>
-                </details>
-              );
-            })}
-          </div>
-        </details>
-      ))}
-    </Section>
-  );
-}
 
 /** Jour et heure d'un instant, au fuseau du club (pour recharger un envoi programmé). */
 function jourEtHeure(d: Date | null): { jour: string; heure: string } {
@@ -273,7 +179,7 @@ function versFormulaire(m: Lus[number]): BrouillonForm {
   };
 }
 
-/** L'onglet « Écrire » : le formulaire, et les brouillons à reprendre. */
+/** Le formulaire (crayon flottant, `?vue=ecrire`) : vierge, ou le brouillon à reprendre. */
 async function Formulaire({ enAttente, reprendre }: { enAttente: Lus; reprendre?: string }) {
   const [joignables, canaux, periodes, reglages] = await Promise.all([
     personnesJoignables(),
@@ -299,14 +205,6 @@ async function Formulaire({ enAttente, reprendre }: { enAttente: Lus; reprendre?
     accuse: reglages.accuseDefaut,
     reponsesPermises: reglages.reponsesPermises,
   };
-  const brouillons = enAttente
-    .filter((m) => m.statut === "BROUILLON")
-    .map((m) => ({
-      ...versFormulaire(m),
-      auteur: m.auteur ? `${m.auteur.prenom} ${m.auteur.nom}`.trim() : "Compte effacé",
-      creeLe: formatHorodatage(m.modifieLe ?? m.createdAt).replace(/:\d{2}$/, ""),
-      categorieLibelle: LIBELLES_CATEGORIE[m.categorie],
-    }));
   const cible = enAttente.find((m) => m.id === reprendre);
   return (
     <EspaceEcriture
@@ -314,7 +212,6 @@ async function Formulaire({ enAttente, reprendre }: { enAttente: Lus; reprendre?
       canaux={canaux}
       periodes={parPeriode}
       absents={Object.fromEntries(parAbsence)}
-      brouillons={brouillons}
       repris={cible ? versFormulaire(cible) : null}
       defauts={defauts}
     />
@@ -327,7 +224,7 @@ async function Formulaire({ enAttente, reprendre }: { enAttente: Lus; reprendre?
  */
 function VueProgrammes({ programmes }: { programmes: Lus }) {
   if (programmes.length === 0) {
-    return <Alerte type="info">Aucun envoi programmé. Dans « Écrire », coche « Programmer l&apos;envoi » et choisis le jour et l&apos;heure.</Alerte>;
+    return <Alerte type="info">Aucun envoi programmé. Le crayon ouvre le formulaire : coche « Programmer l&apos;envoi » et choisis le jour et l&apos;heure.</Alerte>;
   }
   const tries = [...programmes].sort((a, b) => (a.programmeLe?.getTime() ?? 0) - (b.programmeLe?.getTime() ?? 0));
   return (
@@ -339,14 +236,3 @@ function VueProgrammes({ programmes }: { programmes: Lus }) {
   );
 }
 
-/** L'onglet Documents : tous les documents qu'on peut lire, rangés par catégorie. */
-function Section({ titre, id, children }: { titre: string; id: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4" aria-labelledby={`titre-${id}`}>
-      <h2 id={`titre-${id}`} className="text-2xl">
-        {titre}
-      </h2>
-      {children}
-    </section>
-  );
-}

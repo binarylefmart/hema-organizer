@@ -43,7 +43,11 @@ export function BoutonCrayon({ libelle, href, onClick }: { libelle: string; href
   if (!monte) return null;
   return createPortal(
     <div
-      className={`fixed z-20 ${telephone ? "right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)]" : "right-8 bottom-8"}`}
+      // `--decalage-crayon` : le crayon remonte d'un cran quand le bouton du Drive est posé sous lui
+      // (`globals.css`, `body:has([data-bouton-drive])`).
+      className={`fixed z-20 ${
+        telephone ? "right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+6.5rem+var(--decalage-crayon,0px))]" : "right-8 bottom-[calc(2rem+var(--decalage-crayon,0px))]"
+      }`}
       data-bouton-crayon
     >
       {bouton}

@@ -3,6 +3,8 @@ import { cheminCourant, requireUser } from "@/lib/auth/current-user";
 import { CHEMIN_ACTIVATION_ADMIN, cheminLibrePendantReglage } from "@/lib/auth/acces-admin";
 import { db } from "@/lib/db";
 import { Entete } from "@/components/layout/Entete";
+import { BoutonDriveFlottant } from "@/components/ui/BoutonDriveFlottant";
+import { getLienDrive } from "@/lib/bureau";
 import { FermerEnQuittant } from "@/components/admin/FermerEnQuittant";
 
 /** Espace connecté : en-tête + contenu centré (largeur max confortable sur PC). */
@@ -21,12 +23,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // (`requireUser` fait la même vérification pour les pages, que la mise en page ne voit pas passer
   // d'une page sœur à l'autre ; la redire ici garde la règle lisible là où on la cherche.)
   if (user.reglageAccesDu && !cheminLibrePendantReglage(chemin)) redirect(CHEMIN_ACTIVATION_ADMIN);
+  // Pour tout le monde (Delta), dès que le lien est réglé : c'est le Drive qui gère qui peut lire quoi.
+  const driveFlottant = await getLienDrive().catch(() => "");
   return (
     <>
       {/* Pendant l'élévation seulement : quitter l'application referme l'espace admin (le composant
           ne rend rien, il prévient le serveur quand la page passe en arrière-plan). */}
       {user.sessionForte && <FermerEnQuittant ouverteLe={user.elevationOuverteLe?.getTime() ?? null} />}
       <Entete user={user} />
+      {/* **Le Drive du club, flottant sur toutes les pages** — pour tout le monde, accueil compris, quand le lien est réglé. */}
+      {driveFlottant && <BoutonDriveFlottant lien={driveFlottant} />}
       {/* **La réserve du bas suit la barre d'onglets, zone système comprise.** La barre mesure
           5,3 rem **plus** `env(safe-area-inset-bottom)` (`NavBas`) ; un `pb-28` fixe ne laissait que
           27 px de jeu, et la zone système d'un téléphone récent (34 px sur iPhone, autant sur un

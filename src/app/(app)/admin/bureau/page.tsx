@@ -50,7 +50,7 @@ export default async function PageReglagesBureau() {
                   inputMode="url"
                   defaultValue={r.lienDrive}
                   placeholder="https://drive.google.com/…"
-                  aide="Le bouton « Drive du club » de la page Bureau y mène, comme « Copier sur le Drive » sur chaque message et le lien des rappels avant effacement. Montré au seul groupe Bureau. Vide = bouton inerte."
+                  aide="Le bouton « Drive du club » de la page Bureau y mène, comme « Copier sur le Drive » sur chaque message et le lien des rappels avant effacement. Un rond flottant y mène aussi depuis toutes les pages de l'application, pour tout le monde : règle les droits de partage dans le Drive lui-même. Vide = pas de bouton."
                 />
               </fieldset>
 

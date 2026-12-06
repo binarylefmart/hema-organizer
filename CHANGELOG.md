@@ -2,6 +2,34 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.94.0
+
+### Nouveautés
+
+- **bureau** : la même vue des messages pour tout le monde (bascule En cours / Archivés)
+- **bureau** : une seule page pour le groupe Bureau — le fil mène à l'espace
+- **bureau** : l'espace Bureau perd son onglet Messages, qui répétait le fil
+- **bureau** : crayon flottant pour écrire, onglet Brouillons, Drive en rond flottant
+- **bureau** : rond « Drive du club » sur les seules pages de base
+- **bureau** : rond « Drive du club » pour tout le monde, accueil compris
+- **bureau** : rond flottant « Drive du club » sur toutes les pages, sous le crayon
+
+### Corrections
+
+- **ui** : les ronds flottants s'effacent quand un volet est ouvert
+
+### Autres changements
+
+- **bureau** : onglets dans l'ordre Messages, Documents, Brouillons, Programmés
+- **bureau** : épinglés séparés des autres messages, pour tout le monde
+- Revert "feat(bureau): l'espace Bureau perd son onglet Messages, qui répétait le fil"
+- **bureau** : volet — « Espace Bureau » à sa petite taille d'origine, rectangulaire
+- **bureau** : volet — « Espace Bureau » rectangulaire, en bas après les liens, un peu moins large
+- **bureau** : « Espace Bureau » en haut, pleine largeur, dans le volet et le fil ; plus de crayon
+- **bureau** : volet du parchemin — « Espace Bureau » centré, sans crayon
+- **ui** : ronds flottants plus haut au-dessus de la barre d'onglets du téléphone
+- **etat** : v0.93.0 publiée
+
 ## 0.93.0
 
 ### Nouveautés

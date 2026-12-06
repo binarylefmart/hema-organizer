@@ -1442,3 +1442,24 @@
     transform: translateX(0);
   }
 }
+
+/*
+ * **Les ronds flottants en bas à droite** : le Drive du club (`BoutonDriveFlottant`) reste en bas, et
+ * le crayon (`BoutonCrayon`) remonte d'un cran — 4 rem de rond + 0,75 rem d'air — quand les deux sont
+ * là. Pendant une sélection, la barre du bas prend la place : le Drive s'efface.
+ */
+body:has([data-bouton-drive]) {
+  --decalage-crayon: 4.75rem;
+}
+body:has([data-barre-basse]) [data-bouton-drive] {
+  display: none;
+}
+body:has([data-barre-basse]) {
+  --decalage-crayon: 0px;
+}
+/* Un volet ouvert (en-tête : événements, Bureau ; volet du bas) : les ronds flottants s'effacent,
+   sinon ils recouvrent son pied (« Espace Bureau », crayon du volet). */
+body:has([role="dialog"]) [data-bouton-drive],
+body:has([role="dialog"]) [data-bouton-crayon] {
+  display: none;
+}

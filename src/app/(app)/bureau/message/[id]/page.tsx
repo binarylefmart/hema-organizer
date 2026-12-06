@@ -86,11 +86,11 @@ export default async function PageMessageBureau({ params, searchParams }: Props)
           )}
           {enEdition && m.statut !== "PUBLIE" && (
             <Alerte type="info" titre={m.statut === "PROGRAMME" ? "Envoi programmé" : "Brouillon"}>
-              <p>Texte, documents, destinataires, canaux, options et date d&apos;envoi se changent dans « Écrire ».</p>
+              <p>Texte, documents, destinataires, canaux, options et date d&apos;envoi se changent dans le formulaire.</p>
               <p className="mt-3">
                 <LienBouton href={`/bureau?vue=ecrire&brouillon=${m.id}`} variante="secondaire" taille="petite">
                   <Icone nom="crayon" taille={16} />
-                  Ouvrir dans « Écrire »
+                  Ouvrir dans le formulaire
                 </LienBouton>
               </p>
             </Alerte>
