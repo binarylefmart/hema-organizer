@@ -62,10 +62,14 @@ export const CLES = {
   bureauOptionsDefaut: "bureau.optionsDefaut",
   bureauReponsesPermises: "bureau.reponsesPermises",
   bureauLimiteMo: "bureau.limiteMo",
-  /** "kdrive" = les documents du Bureau vivent sur le kDrive du club ; rien d'enregistré = le serveur */
+  /** "drive" (ou l'ancien "kdrive") = les documents du Bureau vivent sur le Drive du club ; rien d'enregistré = le serveur */
   bureauStockage: "bureau.stockage",
   /** Accès au kDrive (jeton, drive, dossier), **chiffré** comme le webhook Discord */
   bureauKdrive: "bureau.kdrive",
+  /** Accès à Google Drive (identifiants OAuth du club, jetons), **chiffré** */
+  bureauGoogle: "bureau.google",
+  /** Accès à OneDrive (identifiants OAuth du club, jetons), **chiffré** */
+  bureauOnedrive: "bureau.onedrive",
 } as const;
 
 export async function getSetting(key: string): Promise<string | null> {

@@ -7,6 +7,7 @@ import { AccesRefuse, assertPermission, exigerReauth, requireUser, type CurrentU
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import {
   effacerFichiersOrphelins,
+  getLienDrive,
   enregistrerDocument,
   destinatairesDe,
   periodeDEnvoi,
@@ -23,7 +24,7 @@ import {
   setLimiteMo,
   setLienDrive,
   setReglagesBureau,
-  synchroniserKdrive,
+  synchroniserDrive,
 } from "@/lib/bureau";
 import { CONSERVATIONS_MOIS, LIMITES_MO, refusEspace } from "@/lib/bureau-archives";
 import {
@@ -52,8 +53,11 @@ import { caseCochee, champ, type FormState } from "@/lib/form";
 import { notifierReponseBureau, relancerConfirmations, type BilanMessage } from "@/lib/notifications/bureau";
 import { creerReunion } from "@/lib/reunions";
 import { CHAMPS_REUNION, lireReglagesReunion, type ReglagesReunion } from "@/lib/reunions-regles";
-import { dossierParDefaut, getConfigKdrive, setConfigKdrive, setStockage, verifierKdrive } from "@/lib/kdrive";
-import { cheminParDefaut, lireLienDossier } from "@/lib/kdrive-regles";
+import { ErreurDrive, estConnecte, getStockage, setStockage } from "@/lib/drive";
+import { getConfigKdrive, reglerDepuisLien, setConfigKdrive } from "@/lib/drive/kdrive";
+import { etatOAuth, getConfigOAuth, lireEtatOAuth, setConfigOAuth, terminerConnexion, urlAutorisation } from "@/lib/drive/oauth";
+import { redirect } from "next/navigation";
+import { cheminParDefaut, lireLienDossier, NOMS_SERVICE, serviceDuLien } from "@/lib/drive-regles";
 import { identite } from "@/lib/identite";
 
 /**
@@ -165,7 +169,7 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
   const repris = brouillonId
     ? await db.messageBureau.findUnique({
         where: { id: brouillonId },
-        select: { id: true, statut: true, reunion: { select: { id: true } }, documents: { select: { id: true, nom: true, taille: true, fichier: true, kdriveId: true } } },
+        select: { id: true, statut: true, reunion: { select: { id: true } }, documents: { select: { id: true, nom: true, taille: true, fichier: true } } },
       })
     : null;
   if (brouillonId && (!repris || repris.statut === "PUBLIE")) return { erreur: "Ce brouillon n'existe plus, ou il a déjà été publié." };
@@ -285,7 +289,7 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
       });
   if (retires.length > 0) await effacerFichiersOrphelins(retires);
   // Le kDrive choisi : les documents y partent tout de suite, sans faire attendre l'écran (repris sinon).
-  if (nouveauxDocuments.length > 0) void synchroniserKdrive({ messageId: message.id });
+  if (nouveauxDocuments.length > 0) void synchroniserDrive({ messageId: message.id });
   const trace = {
     titre: lu.data.titre,
     cible,
@@ -654,7 +658,7 @@ export async function supprimerMessageBureau(messageId: string): Promise<FormSta
   if (typeof messageId !== "string" || messageId.length > 64) return { erreur: "Message introuvable." };
   const m = await db.messageBureau.findUnique({
     where: { id: messageId },
-    select: { id: true, titre: true, auteurId: true, documents: { select: { fichier: true, nom: true, kdriveId: true } }, _count: { select: { destinataires: true } } },
+    select: { id: true, titre: true, auteurId: true, documents: { select: { fichier: true, nom: true } }, _count: { select: { destinataires: true } } },
   });
   if (!m) return { erreur: "Message introuvable." };
   if (!peutSupprimerMessage(user, m.auteurId)) return { erreur: "Seul son auteur ou le bureau peut effacer ce message." };
@@ -690,6 +694,7 @@ export async function enregistrerReglagesBureau(_prev: FormState, fd: FormData):
   const limiteMo = Number(champ(fd, "limiteMo"));
   if (!(LIMITES_MO as readonly number[]).includes(limiteMo)) return { erreur: "Choisis une limite d'espace dans la liste." };
   await setLienDrive(url);
+  const kdrive = await suivreLienDrive(url);
   await setConservationMois(mois);
   const suppressionAuto = caseCochee(fd, "suppressionAuto");
   await setSuppressionAuto(suppressionAuto);
@@ -698,7 +703,36 @@ export async function enregistrerReglagesBureau(_prev: FormState, fd: FormData):
   await audit(user, "bureau.reglages", null, { lienDrive: url !== "", conservationMois: mois, suppressionAuto, limiteMo, ...reglages });
   revalidatePath("/bureau");
   revalidatePath("/admin/bureau");
-  return { succes: "Réglages du Bureau enregistrés." };
+  return { succes: `Réglages du Bureau enregistrés.${kdrive}` };
+}
+
+/**
+ * Le lien du Drive du club a changé : le stockage le suit. Un autre kDrive → on y règle l'accès avec le
+ * jeton enregistré ; un service non reconnu ou pas connecté → les nouveaux documents restent sur le
+ * serveur. Rend une phrase à ajouter au message, ou rien.
+ */
+async function suivreLienDrive(lien: string): Promise<string> {
+  if ((await getStockage()) !== "drive") return "";
+  const service = serviceDuLien(lien);
+  if (service === "kdrive") {
+    const config = await getConfigKdrive();
+    const lu = lireLienDossier(lien);
+    if (config && lu && lu.driveId !== config.driveId) {
+      const r = await reglerDepuisLien(config.jeton, lien, cheminParDefaut((await identite()).nomCourt));
+      if (!r.ok) {
+        await setStockage("serveur");
+        return ` Le jeton enregistré n'ouvre pas ce kDrive (${r.raison}) : les documents restent sur le serveur.`;
+      }
+      await setConfigKdrive(r.config);
+    }
+  }
+  if (!service || !(await estConnecte(service))) {
+    await setStockage("serveur");
+    return service
+      ? ` ${NOMS_SERVICE[service]} n'est pas encore connecté : les documents restent sur le serveur (carte « Stockage des documents »).`
+      : " Ce lien n'est ni un kDrive, ni Google Drive, ni OneDrive : les nouveaux documents restent sur le serveur.";
+  }
+  return ` Le stockage suit ce Drive (${NOMS_SERVICE[service]}).`;
 }
 
 /** À qui peut aller un document déposé seul (sans message) : les groupes, sans liste de personnes. */
@@ -780,7 +814,7 @@ export async function deposerDocumentsBureau(_prev: FormState, fd: FormData): Pr
     cibleId = porteur.id;
   }
   await audit(user, "bureau.documents_ajoutes", cibleId, { titre, seuls: !existant, cible: existant ? undefined : cible, documents: noms });
-  void synchroniserKdrive({ messageId: cibleId });
+  void synchroniserDrive({ messageId: cibleId });
   revalidatePath("/bureau");
   revalidatePath("/bureau/fil");
   revalidatePath(`/bureau/message/${cibleId}`);
@@ -794,11 +828,12 @@ export async function deposerDocumentsBureau(_prev: FormState, fd: FormData): Pr
 }
 
 /**
- * **Où ranger les documents du Bureau** (*Espace admin → Bureau*) : le serveur, ou le **kDrive du club**
- * — l'adresse du kDrive (ou d'un dossier : sans dossier, `HEMA_Organizer/Documents_Association` est
- * trouvé ou créé dans les documents communs), et un jeton d'API Infomaniak (portée kDrive) vérifié **avant**
- * d'être enregistré, chiffré, jamais réaffiché. Rien n'est jamais effacé du kDrive. Choisir le kDrive y range aussi, peu à peu, les
- * documents déjà sur le serveur. Exige un code récent : le jeton ouvre le Drive du club.
+ * **Où ranger les documents du Bureau** (*Espace admin → Bureau*) : le serveur, ou le **Drive du club**.
+ * Un seul lien pour tout : celui du Drive du club (réglages, plus haut), qui dit le service — kDrive,
+ * Google Drive, OneDrive. Le kDrive se connecte par un jeton d'API (vérifié, chiffré, jamais
+ * réaffiché) ; Google Drive et OneDrive par une autorisation (`connecterDrive`). Sans service reconnu
+ * ou connecté, les documents restent sur le serveur. Rien n'est jamais effacé du Drive. Exige un code
+ * récent : ce réglage ouvre le Drive du club.
  */
 export async function enregistrerStockageBureau(_prev: FormState, fd: FormData): Promise<FormState> {
   let user: CurrentUser;
@@ -808,40 +843,100 @@ export async function enregistrerStockageBureau(_prev: FormState, fd: FormData):
     return refus(e);
   }
   await exigerReauth(user, "/admin/bureau");
-  const stockage = champ(fd, "stockage") === "kdrive" ? "kdrive" : "serveur";
-  const lien = champ(fd, "lienDossier").trim();
+  const stockage = champ(fd, "stockage") === "drive" ? "drive" : "serveur";
   const jetonSaisi = champ(fd, "jeton").trim();
-  const actuel = await getConfigKdrive();
-  let config = actuel;
-  let jetonChange = false;
-  if (lien || jetonSaisi) {
-    const lu = lien ? lireLienDossier(lien) : actuel ? { driveId: actuel.driveId, dossierId: actuel.dossierId } : null;
-    if (!lu) return { erreur: "Colle l'adresse de ton kDrive, telle que le navigateur l'affiche (elle contient …/drive/<numéro>…).", erreurs: { lienDossier: "Adresse du kDrive attendue." } };
-    const jeton = jetonSaisi || actuel?.jeton || "";
-    if (!jeton) return { erreur: "Colle le jeton d'accès Infomaniak.", erreurs: { jeton: "Jeton attendu." } };
-    if (jeton.length > 400) return { erreur: "Ce jeton est trop long pour en être un.", erreurs: { jeton: "Jeton invalide." } };
-    let dossierId = lu.dossierId;
-    if (dossierId === null) {
-      const d = await dossierParDefaut({ jeton, driveId: lu.driveId }, cheminParDefaut((await identite()).nomCourt));
-      if (!d.ok) return { erreur: `Accès au kDrive refusé : ${d.raison}`, erreurs: { jeton: d.raison } };
-      dossierId = d.dossierId;
-    }
-    const dossier = { driveId: lu.driveId, dossierId };
-    const v = await verifierKdrive({ jeton, ...dossier });
-    if (!v.ok) return { erreur: `Accès au kDrive refusé : ${v.raison}`, erreurs: { [lien ? "lienDossier" : "jeton"]: v.raison } };
-    config = { jeton, ...dossier, nomDossier: v.nomDossier };
-    jetonChange = Boolean(jetonSaisi);
-    await setConfigKdrive(config);
+  if (jetonSaisi.length > 400) return { erreur: "Ce jeton est trop long pour en être un." };
+  const lienDrive = await getLienDrive();
+  const service = serviceDuLien(lienDrive);
+  if (stockage === "drive" && !service) {
+    return {
+      erreur:
+        "Le lien du Drive du club (dans « Réglages ») ne mène ni à un kDrive, ni à Google Drive, ni à OneDrive : les documents restent sur le serveur.",
+    };
   }
-  if (stockage === "kdrive" && !config) return { erreur: "Règle d'abord l'accès au kDrive : le lien du dossier et le jeton.", erreurs: { lienDossier: "Lien attendu." } };
+  // Le kDrive : un nouveau jeton, ou un lien qui mène désormais à un autre kDrive — on (re)vérifie.
+  if (service === "kdrive") {
+    const actuel = await getConfigKdrive();
+    const lu = lireLienDossier(lienDrive);
+    if (lu && (jetonSaisi || (actuel && actuel.driveId !== lu.driveId))) {
+      const jeton = jetonSaisi || actuel?.jeton || "";
+      const r = await reglerDepuisLien(jeton, lienDrive, cheminParDefaut((await identite()).nomCourt));
+      if (!r.ok) return { erreur: `Accès au kDrive refusé : ${r.raison}.` };
+      await setConfigKdrive(r.config);
+    }
+  }
+  if (stockage === "drive" && service && !(await estConnecte(service))) {
+    return {
+      erreur:
+        service === "kdrive"
+          ? "Colle le jeton d'accès Infomaniak pour ranger les documents sur le kDrive."
+          : `Connecte d'abord ${NOMS_SERVICE[service]} (bouton « Connecter » ci-dessous) : les documents restent sur le serveur en attendant.`,
+    };
+  }
   await setStockage(stockage);
-  await audit(user, "bureau.stockage", null, { stockage, dossier: config?.nomDossier ?? null, driveId: config?.driveId ?? null, jetonChange });
-  if (stockage === "kdrive") void synchroniserKdrive({ max: 50 });
+  await audit(user, "bureau.stockage", null, { stockage, service, jetonChange: Boolean(jetonSaisi) });
+  if (stockage === "drive") void synchroniserDrive({ max: 50 });
   revalidatePath("/admin/bureau");
   return {
     succes:
-      stockage === "kdrive"
-        ? `Les documents du Bureau vont sur le kDrive (dossier « ${config?.nomDossier || "?"} »). Ceux déjà sur le serveur y partent peu à peu.`
+      stockage === "drive" && service
+        ? `Les documents du Bureau vont sur ${NOMS_SERVICE[service]} (« ${cheminParDefaut((await identite()).nomCourt).join("/")} »). Ceux déjà sur le serveur y partent peu à peu.`
         : "Les documents du Bureau restent sur le serveur.",
   };
+}
+
+/**
+ * **Connecter Google Drive ou OneDrive** : enregistre l'identifiant et le secret de l'application que le
+ * club a déclarée chez le service (chiffrés ; le secret laissé vide garde l'ancien), puis ouvre la page
+ * d'autorisation du service. Exige un code récent.
+ */
+export async function connecterDrive(_prev: FormState, fd: FormData): Promise<FormState> {
+  let user: CurrentUser;
+  try {
+    user = await assertPermission("settings.technical");
+  } catch (e) {
+    return refus(e);
+  }
+  await exigerReauth(user, "/admin/bureau");
+  const service = champ(fd, "service");
+  if (service !== "google" && service !== "onedrive") return { erreur: "Service inconnu." };
+  const clientId = champ(fd, "clientId").trim();
+  const secretSaisi = champ(fd, "clientSecret").trim();
+  if (clientId.length > 300 || secretSaisi.length > 300) return { erreur: "Identifiant ou secret trop long." };
+  const actuel = await getConfigOAuth(service);
+  const id = clientId || actuel?.clientId || "";
+  const secret = secretSaisi || (actuel && id === actuel.clientId ? actuel.clientSecret : "");
+  if (!id || !secret) return { erreur: "Colle l'identifiant (Client ID) et le secret (Client secret) de l'application déclarée." };
+  const memes = actuel && actuel.clientId === id && actuel.clientSecret === secret;
+  await setConfigOAuth(service, memes ? actuel : { clientId: id, clientSecret: secret, refreshToken: "", accessToken: "", expireLe: 0 });
+  await audit(user, "bureau.drive_connexion_demandee", null, { service });
+  redirect(urlAutorisation(service, id, etatOAuth(service, user.id)));
+}
+
+/**
+ * **Terminer la connexion** (appui sur la page de retour du service) : le code reçu s'échange contre les
+ * jetons, rangés chiffrés. L'état signé doit avoir été émis pour ce compte et ce service, il y a moins de
+ * quinze minutes.
+ */
+export async function terminerConnexionDrive(_prev: FormState, fd: FormData): Promise<FormState> {
+  let user: CurrentUser;
+  try {
+    user = await assertPermission("settings.technical");
+  } catch (e) {
+    return refus(e);
+  }
+  const service = champ(fd, "service");
+  if (service !== "google" && service !== "onedrive") return { erreur: "Service inconnu." };
+  const code = champ(fd, "code");
+  if (!code || code.length > 4000 || !lireEtatOAuth(champ(fd, "state"), service, user.id)) {
+    return { erreur: "Cette autorisation n'est plus valable : recommence depuis Espace admin → Bureau." };
+  }
+  try {
+    await terminerConnexion(service, code);
+  } catch (e) {
+    return { erreur: e instanceof ErreurDrive ? e.message : "La connexion n'a pas abouti. Recommence." };
+  }
+  await audit(user, "bureau.drive_connecte", null, { service });
+  revalidatePath("/admin/bureau");
+  redirect("/admin/bureau?drive=connecte#stockage");
 }

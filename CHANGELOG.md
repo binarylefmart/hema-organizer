@@ -2,6 +2,20 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.97.0
+
+### Nouveautés
+
+- **bureau** : Drive du club au choix — kDrive, Google Drive ou OneDrive
+
+### Corrections
+
+- **bureau** : un seul lien, celui du Drive du club, pour le bouton et le stockage
+
+### Autres changements
+
+- **etat** : v0.96.1 publiée
+
 ## 0.96.1
 
 ### Nouveautés

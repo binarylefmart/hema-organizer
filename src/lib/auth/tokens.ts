@@ -61,6 +61,8 @@ export const USAGES_JETON = [
   "annulation-seance",
   /** Cookie qui montre une fois, à l'administrateur qui les a générés, les codes d'activation à remettre de vive voix */
   "code-activation",
+  /** Paramètre `state` de la connexion d'un Drive (Google, OneDrive) : qui l'a demandée, pour quel service, jusqu'à quand */
+  "oauth-drive",
 ] as const;
 export type UsageJeton = (typeof USAGES_JETON)[number];
 

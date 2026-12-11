@@ -1,5 +1,7 @@
-import { chiffrer, dechiffrer } from "./crypto";
-import { CLES, getSetting, setSetting } from "./settings";
+import { chiffrer, dechiffrer } from "../crypto";
+import { CLES, getSetting, setSetting } from "../settings";
+import { lireLienDossier } from "../drive-regles";
+import { ErreurDrive, type Fournisseur } from "./commun";
 
 /**
  * **Le kDrive du club** (Infomaniak), où le Bureau peut ranger ses documents au lieu du disque du
@@ -27,26 +29,10 @@ const DELAI_MS = 60_000;
 
 export type ConfigKdrive = { jeton: string; driveId: number; dossierId: number; nomDossier: string };
 
-export class ErreurKdrive extends Error {
-  constructor(
-    message: string,
-    readonly statut: number | null,
-  ) {
-    super(message);
-  }
-}
+/** L'erreur commune aux trois Drive (l'ancien nom reste pour la lisibilité de ce fichier). */
+export const ErreurKdrive = ErreurDrive;
 
 /* ───────────────────────────── Réglages ───────────────────────────── */
-
-export type Stockage = "serveur" | "kdrive";
-
-export async function getStockage(): Promise<Stockage> {
-  return (await getSetting(CLES.bureauStockage)) === "kdrive" ? "kdrive" : "serveur";
-}
-
-export async function setStockage(s: Stockage): Promise<void> {
-  await setSetting(CLES.bureauStockage, s === "kdrive" ? "kdrive" : null);
-}
 
 /** L'accès enregistré, ou `null` (rien d'enregistré, ou illisible : un autre `SESSION_SECRET`). */
 export async function getConfigKdrive(): Promise<ConfigKdrive | null> {
@@ -65,12 +51,6 @@ export async function getConfigKdrive(): Promise<ConfigKdrive | null> {
 
 export async function setConfigKdrive(c: ConfigKdrive | null): Promise<void> {
   await setSetting(CLES.bureauKdrive, c ? chiffrer(JSON.stringify(c)) : null);
-}
-
-/** Le kDrive est-il le stockage en service (choisi **et** réglé) ? Rend l'accès, ou `null`. */
-export async function kdriveActif(): Promise<ConfigKdrive | null> {
-  if ((await getStockage()) !== "kdrive") return null;
-  return getConfigKdrive();
 }
 
 /* ───────────────────────────── Appels ───────────────────────────── */
@@ -157,6 +137,21 @@ export async function deplacer(c: ConfigKdrive, fileId: number, dossierId: numbe
   await appel(c, "POST", `/3/drive/${c.driveId}/files/${fileId}/move/${dossierId}`, { body: JSON.stringify({ conflict: "rename" }), type: "application/json" });
 }
 
+/**
+ * **Régler l'accès depuis le lien du Drive du club** : le lien donne le kDrive (son numéro), le jeton
+ * l'ouvre, et les documents vont dans `cheminParDefaut` des documents communs (trouvé ou créé). Rend la
+ * configuration à enregistrer, ou la raison du refus — dont « ce n'est pas un kDrive ».
+ */
+export async function reglerDepuisLien(jeton: string, lienDrive: string, chemin: readonly string[]): Promise<{ ok: true; config: ConfigKdrive } | { ok: false; raison: string }> {
+  const lu = lireLienDossier(lienDrive);
+  if (!lu) return { ok: false, raison: "le lien du Drive du club n'est pas un kDrive Infomaniak" };
+  const d = await dossierParDefaut({ jeton, driveId: lu.driveId }, chemin);
+  if (!d.ok) return d;
+  const v = await verifierKdrive({ jeton, driveId: lu.driveId, dossierId: d.dossierId });
+  if (!v.ok) return v;
+  return { ok: true, config: { jeton, driveId: lu.driveId, dossierId: d.dossierId, nomDossier: d.nomDossier } };
+}
+
 /** **Rapatrier** le contenu d'un document. */
 export async function telecharger(c: ConfigKdrive, fileId: number): Promise<Uint8Array> {
   const rep = await appel(c, "GET", `/2/drive/${c.driveId}/files/${fileId}/download`);
@@ -195,4 +190,15 @@ export async function dossierParDefaut(c: { jeton: string; driveId: number }, ch
   } catch (e) {
     return { ok: false, raison: e instanceof ErreurKdrive ? e.message : "kDrive injoignable." };
   }
+}
+
+/** **Le kDrive vu comme un Drive** : les trois gestes communs, avec la mémoire des dossiers trouvés. */
+export function fournisseurKdrive(c: ConfigKdrive): Fournisseur {
+  const memo = new Map<string, number>();
+  return {
+    service: "kdrive",
+    televerser: async (chemin, nom, octets) => String(await televerser(c, chemin, nom, octets)),
+    telecharger: (id) => telecharger(c, Number(id)),
+    deplacer: async (id, chemin) => deplacer(c, Number(id), await dossierDuChemin(c, chemin, memo)),
+  };
 }

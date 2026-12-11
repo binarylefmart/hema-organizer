@@ -1,5 +1,5 @@
 /**
- * **Le kDrive du club, sans réseau ni base** : lire le lien d'un dossier, ranger un document. Partagé
+ * **Le Drive du club, sans réseau ni base** : reconnaître le service d'un lien, ranger un document. Partagé
  * par l'écran de réglage et le client (`kdrive.ts`).
  */
 
@@ -32,7 +32,8 @@ export function lireLienDossier(lien: string): { driveId: number; dossierId: num
     return null;
   }
   if (url.protocol !== "https:" || !/(^|\.)infomaniak\.com$/.test(url.hostname)) return null;
-  const m = /\/drive\/(\d{1,12})(?:\/files\/(\d{1,15}))?(?:[/?#]|$)/.exec(url.pathname + url.hash.replace(/^#/, ""));
+  // `…/drive/<n>…` (l'application web), ou `…/share/<n>/…` (un lien de partage) : le numéro du kDrive.
+  const m = /\/(?:drive|share)\/(\d{1,12})(?:\/files\/(\d{1,15}))?(?:[/?#]|$)/.exec(url.pathname + url.hash.replace(/^#/, ""));
   if (!m) return null;
   const driveId = Number(m[1]);
   const dossierId = m[2] ? Number(m[2]) : null;
@@ -73,4 +74,35 @@ export function cheminDocuments(m: {
   const annee = (m.periode?.dateDebut ?? m.jour).slice(0, 4);
   const periode = m.periode ? nomDossierSur(m.periode.nom) : HORS_PERIODE;
   return `${nomDossierSur(m.categorie)}/${annee}/${periode}/${m.documentsSeuls ? "Documents déposés" : `${m.jour} ${nomDossierSur(m.titre)}`}`;
+}
+
+/* ───────────────────────────── Le service d'un lien ───────────────────────────── */
+
+export const SERVICES_DRIVE = ["kdrive", "google", "onedrive"] as const;
+export type ServiceDrive = (typeof SERVICES_DRIVE)[number];
+
+export const NOMS_SERVICE: Record<ServiceDrive, string> = {
+  kdrive: "kDrive (Infomaniak)",
+  google: "Google Drive",
+  onedrive: "OneDrive",
+};
+
+/**
+ * **Le service du lien du Drive du club** (fonction pure) : un kDrive (`…/drive/<n>`, `…/share/<n>`),
+ * Google Drive (`drive.google.com`, `docs.google.com`), OneDrive (`onedrive.live.com`, `1drv.ms`,
+ * SharePoint) — ou `null` (autre service : le lien reste un bouton, les documents sur le serveur).
+ */
+export function serviceDuLien(lien: string): ServiceDrive | null {
+  if (lireLienDossier(lien)) return "kdrive";
+  let url: URL;
+  try {
+    url = new URL(lien.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  const h = url.hostname.toLowerCase();
+  if (h === "drive.google.com" || h === "docs.google.com") return "google";
+  if (h === "onedrive.live.com" || h === "1drv.ms" || h === "onedrive.com" || h.endsWith(".sharepoint.com")) return "onedrive";
+  return null;
 }

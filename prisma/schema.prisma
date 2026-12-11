@@ -809,15 +809,17 @@ model DocumentBureau {
   /// gardé en cours, nul = suit son message. C'est ce qui permet de dissocier un document du message.
   archiveManuel Boolean?
   archiveLe     DateTime?
-  /// Le fichier sur le **kDrive du club** quand le Bureau y range ses documents (`src/lib/kdrive.ts`) :
-  /// le serveur n'en garde alors qu'une copie de passage (`fichier`), effacée après un mois sans
-  /// consultation et rapatriée à la demande. Nul = pas (encore) sur le kDrive.
-  kdriveId      Int?
-  /// Dernier essai d'envoi vers le kDrive (réussi ou non) : les envois en échec se reprennent plus tard.
-  kdriveEssaiLe DateTime?
-  /// Où le document est rangé sur le kDrive (relatif au dossier choisi) : quand le rangement voulu
-  /// change (période attribuée, titre corrigé), la synchronisation l'y déplace.
-  kdriveChemin  String?
+  /// Le fichier sur le **Drive du club** quand le Bureau y range ses documents (kDrive, Google Drive ou
+  /// OneDrive : `src/lib/drive/`) : le serveur n'en garde alors qu'une copie de passage (`fichier`),
+  /// effacée après un mois sans consultation et rapatriée à la demande. Nul = pas (encore) sur le Drive.
+  distantId          String?
+  /// Le service qui le porte : "kdrive", "google" ou "onedrive".
+  distantFournisseur String?
+  /// Où il est rangé (relatif au dossier de l'application) : quand le rangement voulu change (période
+  /// attribuée, titre ou catégorie corrigés), la synchronisation l'y déplace.
+  distantChemin      String?
+  /// Dernier essai de synchronisation (réussi ou non) : les échecs se reprennent plus tard.
+  distantEssaiLe     DateTime?
   createdAt     DateTime  @default(now())
 
   message MessageBureau @relation(fields: [messageId], references: [id], onDelete: Cascade)
