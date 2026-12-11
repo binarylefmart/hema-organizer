@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { marquerMessageLu, modifierMessageBureau, repondreMessageBureau } from "@/actions/bureau";
+import { ajouterReunionAuMessage, marquerMessageLu, modifierMessageBureau, repondreMessageBureau } from "@/actions/bureau";
 import { CATEGORIES_MESSAGE, LIBELLES_CATEGORIE, REPONSE_BUREAU_MAX, type CategorieMessage } from "@/lib/bureau-documents";
 import { MESSAGE_BUREAU_CORPS_MAX, MESSAGE_BUREAU_TITRE_MAX } from "@/lib/constants";
 import { Champ } from "@/components/ui/Champ";
 import { ChampListe } from "@/components/ui/ChampListe";
 import { FormulaireAction } from "@/components/ui/FormulaireAction";
 import { ZoneTexte } from "@/components/ui/ZoneTexte";
+import { ChampsReunion, type LieuChoix } from "./EtapeReunion";
 
 /**
  * Corriger un message publié (titre, texte, catégorie), sur sa page en mode modification : aucune
@@ -57,4 +58,24 @@ export function MarquerLu({ id, nonLu }: { id: string; nonLu: boolean }) {
     void marquerMessageLu(id).catch(() => {});
   }, [id, nonLu]);
   return null;
+}
+
+/**
+ * **Ajouter une réunion à un message publié**, sur sa page en mode modification : les mêmes réglages
+ * que l'étape « La réunion » de « Écrire ». Les convoqués sont les destinataires du message.
+ */
+export function AjouterReunion({ id, nombre, lieux }: { id: string; nombre: number; lieux: readonly LieuChoix[] }) {
+  return (
+    <FormulaireAction
+      action={ajouterReunionAuMessage}
+      bouton="Créer la réunion et convoquer"
+      confirmation={`Créer la réunion et convoquer les ${nombre} destinataire${nombre > 1 ? "s" : ""} du message ?`}
+    >
+      <input type="hidden" name="messageId" value={id} />
+      <p className="text-texte-secondaire">
+        Convoqués : les <strong className="text-texte">{nombre}</strong> destinataire{nombre > 1 ? "s" : ""} du message. Ils reçoivent une convocation.
+      </p>
+      <ChampsReunion lieux={lieux} initial={null} prefixeId={`reunion-${id}`} />
+    </FormulaireAction>
+  );
 }

@@ -1,5 +1,5 @@
 import { niveauAffiche, NIVEAU_LABELS, type NatureElement } from "@/lib/constants";
-import type { Personne, Planning } from "@/lib/planning";
+import type { Personne, Planning, ReunionAPlacer } from "@/lib/planning";
 
 /**
  * Listes communes à toutes les cases du planning : les mêmes personnes, les mêmes thèmes
@@ -15,6 +15,8 @@ export type OptionsCase = {
   /** Thèmes proposés aux **échauffements** (réglage « Thèmes d'échauffement ») */
   themesEchauffement: string[];
   ateliersDisponibles: Array<{ id: string; titre: string; proposePar: string; sessionId: string | null }>;
+  /** Réunions du Bureau à placer (groupe Bureau seulement), proposées dans « Ajouter dans la partie… » */
+  reunionsAPlacer?: ReunionAPlacer[];
   modifiable: boolean;
   peutProgrammer: boolean;
 };
@@ -35,6 +37,7 @@ export function optionsDepuis(p: Planning): OptionsCase {
     // Les thèmes ne nomment personne : comme l'autre liste, ils passent pour tout le monde
     themesEchauffement: p.themesEchauffement,
     ateliersDisponibles: peutEcrire ? p.ateliersDisponibles : [],
+    reunionsAPlacer: p.modifiable ? (p.reunionsAPlacer ?? []) : [],
     modifiable: p.modifiable,
     peutProgrammer: p.peutProgrammer,
   };

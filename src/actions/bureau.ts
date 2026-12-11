@@ -49,6 +49,9 @@ import {
 import { db } from "@/lib/db";
 import { caseCochee, champ, type FormState } from "@/lib/form";
 import { notifierReponseBureau, relancerConfirmations, type BilanMessage } from "@/lib/notifications/bureau";
+import { notifierConvocation } from "@/lib/notifications/reunions";
+import { creerReunion } from "@/lib/reunions";
+import { CHAMPS_REUNION, lireReglagesReunion, type ReglagesReunion } from "@/lib/reunions-regles";
 
 /**
  * **Le Bureau** (`/bureau`) : envoyer un message — avec ou sans documents — à tout le club, aux
@@ -134,7 +137,7 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
   const cible = champ(fd, "cible");
   if (!estCibleMessage(cible)) return { erreur: "Choisis à qui envoyer le message." };
   const mode = champ(fd, "mode");
-  if (mode !== "publier" && mode !== "programmer" && mode !== "brouillon") return { erreur: "Geste inconnu." };
+  if (mode !== "publier" && mode !== "programmer" && mode !== "brouillon" && mode !== "reunion_seule") return { erreur: "Geste inconnu." };
   let cibleParam = "";
   if (cible === "PERIODE") {
     cibleParam = champ(fd, "periode");
@@ -159,7 +162,7 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
   const repris = brouillonId
     ? await db.messageBureau.findUnique({
         where: { id: brouillonId },
-        select: { id: true, statut: true, documents: { select: { id: true, nom: true, taille: true, fichier: true } } },
+        select: { id: true, statut: true, reunion: { select: { id: true } }, documents: { select: { id: true, nom: true, taille: true, fichier: true } } },
       })
     : null;
   if (brouillonId && (!repris || repris.statut === "PUBLIE")) return { erreur: "Ce brouillon n'existe plus, ou il a déjà été publié." };
@@ -171,6 +174,26 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
   if ("erreur" in lus) return { erreur: lus.erreur };
   const documents = lus.documents;
 
+  /*
+   * **La réunion** (case « Créer une réunion », réglée à l'étape 2) : elle naît à « Programmer
+   * l'envoi », « Envoyer » ou « Créer la réunion sans publier le message » — jamais en brouillon, où
+   * seuls ses réglages sont gardés. Un envoi programmé qui a déjà la sienne n'en crée pas une seconde.
+   */
+  const avecReunion = caseCochee(fd, "avecReunion") && !repris?.reunion;
+  if (mode === "reunion_seule" && !avecReunion) return { erreur: "Coche « Créer une réunion » pour la créer." };
+  let reglages: ReglagesReunion | null = null;
+  if (avecReunion && mode !== "brouillon") {
+    const r = lireReglagesReunion(fd);
+    if ("erreurs" in r) return { erreur: "Vérifie les réglages de la réunion.", erreurs: r.erreurs };
+    if (parisDateTime(r.reglages.jour, r.reglages.debut).getTime() <= now.getTime()) {
+      return { erreur: "La réunion doit avoir lieu plus tard.", erreurs: { [CHAMPS_REUNION.jour]: "Un jour et une heure à venir." } };
+    }
+    reglages = r.reglages;
+  }
+  if (mode === "reunion_seule" && (documents.length > 0 || gardes.length > 0)) {
+    return { erreur: "Sans message publié, les documents n'iraient nulle part : retire-les, ou envoie le message avec la réunion." };
+  }
+
   const choisis = fd
     .getAll("destinataire")
     .filter((v): v is string => typeof v === "string")
@@ -179,6 +202,30 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
   const destinataires = await destinatairesDe(cible, cibleParam, choisis, now);
   if (destinataires.length === 0) {
     return { erreur: cible === "CHOIX" ? "Choisis au moins une personne." : "Personne à qui envoyer ce message pour l'instant." };
+  }
+
+  const canauxChoisis = canauxRetenus(fd.getAll("canal"), cible);
+  if (mode === "reunion_seule" && reglages) {
+    const reunionId = await creerReunion({
+      titre: lu.data.titre,
+      description: lu.data.corps,
+      reglages,
+      cible,
+      canaux: canauxChoisis,
+      convoques: destinataires,
+      messageId: null,
+      creeParId: user.id,
+    });
+    // Le brouillon repris devient la réunion : il n'a plus de raison d'attendre dans la liste.
+    if (repris) {
+      await db.messageBureau.delete({ where: { id: repris.id } });
+      await effacerFichiersOrphelins(repris.documents.map((d) => d.fichier));
+    }
+    await audit(user, "reunion.creee", reunionId, { titre: lu.data.titre, date: reglages.jour, heureDebut: reglages.debut, lieu: reglages.lieu, convoques: destinataires.length, sansMessage: true });
+    const bilan = await notifierConvocation(reunionId, { acteurId: user.id });
+    revalidatePath("/bureau");
+    revalidatePath("/", "layout");
+    return { succes: `Réunion créée : ${destinataires.length} convoqué${destinataires.length > 1 ? "s" : ""}.${bilanEnMots(bilan.emails || bilan.push || bilan.discord || bilan.telegram ? bilan : null)}` };
   }
 
   // **Le garde-fou d'espace** : la limite des documents (Espace admin → Bureau) et la place libre du disque.
@@ -197,7 +244,7 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
     return { erreur: "L'enregistrement des documents a échoué. Réessaie." };
   }
 
-  const canaux = canauxRetenus(fd.getAll("canal"), cible);
+  const canaux = canauxChoisis;
   // Les réponses des membres ne s'ouvrent que si l'espace admin les permet (*Espace admin → Bureau*).
   const { reponsesPermises } = await getReglagesBureau();
   const options = { reponsesOuvertes: reponsesPermises && caseCochee(fd, "reponsesOuvertes"), accuseDemande: caseCochee(fd, "accuseDemande") };
@@ -214,6 +261,8 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
     // résolvent à la publication.
     statut: mode === "programmer" ? "PROGRAMME" : "BROUILLON",
     programmeLe,
+    // En brouillon, les réglages de la réunion attendent avec le message (relus à la reprise).
+    reunionBrouillon: mode === "brouillon" && avecReunion ? reglagesBruts(fd) : "",
   };
   const nouveauxDocuments = documents.map((d, i) => ({ nom: d.nom, type: d.type, taille: d.taille, fichier: fichiersRanges[i] }));
   const choixEnBase = (cible === "CHOIX" ? destinataires : []).map((userId) => ({ userId }));
@@ -243,6 +292,22 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
     ...(repris ? { brouillonRepris: true, documentsRetires: retires.map((d) => d.nom) } : {}),
   };
   revalidatePath("/bureau");
+  /** La réunion du message (envoyé ou programmé) : créée maintenant, convoquée maintenant. */
+  const reunionCreee = async () => {
+    if (!reglages) return null;
+    const reunionId = await creerReunion({
+      titre: lu.data.titre,
+      description: lu.data.corps,
+      reglages,
+      cible,
+      canaux,
+      convoques: destinataires,
+      messageId: message.id,
+      creeParId: user.id,
+    });
+    await audit(user, "reunion.creee", reunionId, { titre: lu.data.titre, date: reglages.jour, heureDebut: reglages.debut, lieu: reglages.lieu, convoques: destinataires.length, messageId: message.id });
+    return notifierConvocation(reunionId, { acteurId: user.id });
+  };
   if (mode === "brouillon") {
     await audit(user, "bureau.brouillon_enregistre", message.id, trace);
     return {
@@ -260,6 +325,11 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
       programmeLe: programmeLe?.toISOString(),
     });
     const libelle = formatHorodatage(programmeLe as Date).replace(/:\d{2}$/, "");
+    if (reglages) {
+      const bilan = await reunionCreee();
+      revalidatePath("/", "layout");
+      return { succes: `Réunion créée et convoquée maintenant ; le message partira le ${libelle}.${bilanEnMots(bilan)}` };
+    }
     return {
       succes:
         repris?.statut === "PROGRAMME"
@@ -267,13 +337,34 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
           : `Envoi programmé le ${libelle} : il est dans l'onglet « Programmés ».`,
     };
   }
-  const r = await publierMessage(message.id, user, now);
+  const r = await publierMessage(message.id, user, now, { notifier: !reglages });
   if (!r) return { erreur: "Personne à qui envoyer ce message : il reste en brouillon." };
+  if (reglages) {
+    const bilan = await reunionCreee();
+    await audit(user, "bureau.message_envoye", message.id, { ...trace, destinataires: r.destinataires, avecReunion: true });
+    revalidatePath("/", "layout");
+    return { succes: `Message envoyé et réunion créée : ${r.destinataires} convoqué${r.destinataires > 1 ? "s" : ""}.${bilanEnMots(bilan)}` };
+  }
   await audit(user, "bureau.message_envoye", message.id, { ...trace, destinataires: r.destinataires });
   revalidatePath("/", "layout");
   const qui =
     cible === "CHOIX" ? `${r.destinataires} personne${r.destinataires > 1 ? "s" : ""}` : `${LIBELLES_CIBLE[cible].toLowerCase()} (${r.destinataires})`;
   return { succes: `Message envoyé à ${qui}.${bilanEnMots(r.bilan)}` };
+}
+
+/** Les réglages de la réunion d'un brouillon, tels que saisis (relus sans jamais lever : `lireReglagesBrouillon`). */
+function reglagesBruts(fd: FormData): string {
+  const max = Number.parseInt(champ(fd, CHAMPS_REUNION.procurationsMax), 10);
+  return JSON.stringify({
+    jour: champ(fd, CHAMPS_REUNION.jour).slice(0, 10),
+    debut: champ(fd, CHAMPS_REUNION.debut).slice(0, 5),
+    fin: champ(fd, CHAMPS_REUNION.fin).slice(0, 5),
+    lieu: champ(fd, CHAMPS_REUNION.lieu).slice(0, 120),
+    adresse: champ(fd, CHAMPS_REUNION.adresse).slice(0, 200),
+    procurationsPermises: caseCochee(fd, CHAMPS_REUNION.procurations),
+    procurationsMax: Number.isFinite(max) ? max : 2,
+    placer: caseCochee(fd, CHAMPS_REUNION.placer),
+  });
 }
 
 /** Lit un message et vérifie que l'utilisateur peut le gérer. */
@@ -394,6 +485,46 @@ export async function modifierMessageBureau(_prev: FormState, fd: FormData): Pro
   revalidatePath("/bureau");
   revalidatePath(`/bureau/message/${g.m.id}`);
   return { succes: "Message modifié. Aucune notification n'est repartie." };
+}
+
+/**
+ * **Ajouter une réunion à un message déjà publié** (sa page, en mode modification) : ses convoqués sont
+ * les destinataires du message, figés à sa publication ; la convocation part sur les canaux cochés à
+ * l'envoi du message. Un message ne convoque qu'une réunion.
+ */
+export async function ajouterReunionAuMessage(_prev: FormState, fd: FormData): Promise<FormState> {
+  const g = await messageGere(champ(fd, "messageId"));
+  if (!("user" in g)) return g;
+  if (g.m.statut !== "PUBLIE") return { erreur: "Un brouillon ou un envoi programmé se règle dans le formulaire « Écrire »." };
+  const m = await db.messageBureau.findUnique({
+    where: { id: g.m.id },
+    select: { titre: true, corps: true, cible: true, canaux: true, reunion: { select: { id: true } }, destinataires: { select: { userId: true } } },
+  });
+  if (!m) return { erreur: "Message introuvable." };
+  if (m.reunion) return { erreur: "Ce message convoque déjà une réunion : elle se règle sur sa page." };
+  const r = lireReglagesReunion(fd);
+  if ("erreurs" in r) return { erreur: "Vérifie les réglages de la réunion.", erreurs: r.erreurs };
+  if (parisDateTime(r.reglages.jour, r.reglages.debut).getTime() <= Date.now()) {
+    return { erreur: "La réunion doit avoir lieu plus tard.", erreurs: { [CHAMPS_REUNION.jour]: "Un jour et une heure à venir." } };
+  }
+  const convoques = m.destinataires.map((d) => d.userId);
+  if (convoques.length === 0) return { erreur: "Ce message n'a pas de destinataire à convoquer." };
+  const reunionId = await creerReunion({
+    titre: m.titre,
+    description: m.corps,
+    reglages: r.reglages,
+    cible: m.cible,
+    canaux: m.canaux.split(",").filter(Boolean),
+    convoques,
+    messageId: g.m.id,
+    creeParId: g.user.id,
+  });
+  await audit(g.user, "reunion.creee", reunionId, { titre: m.titre, date: r.reglages.jour, heureDebut: r.reglages.debut, lieu: r.reglages.lieu, convoques: convoques.length, messageId: g.m.id, apresPublication: true });
+  const bilan = await notifierConvocation(reunionId, { acteurId: g.user.id });
+  revalidatePath("/bureau");
+  revalidatePath(`/bureau/message/${g.m.id}`);
+  revalidatePath("/", "layout");
+  return { succes: `Réunion ajoutée : ${convoques.length} convoqué${convoques.length > 1 ? "s" : ""}.${bilanEnMots(bilan.emails || bilan.push || bilan.discord || bilan.telegram ? bilan : null)}` };
 }
 
 /** Épingler en tête de page (jamais archivé tant qu'il l'est), ou désépingler. */

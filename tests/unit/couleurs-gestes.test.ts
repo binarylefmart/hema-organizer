@@ -39,6 +39,7 @@ const ROUGES_PERMIS: Record<string, string> = {
   "app/(public)/annuler/[token]/page.tsx › Confirmer l'annulation": "confirmer l'annulation d'un cours depuis un email : l'annonce part à tout le club",
   "app/(public)/desinscription/[token]/page.tsx › Ne plus recevoir les rappels": "page de confirmation d'un lien d'email, un seul geste",
   "app/(app)/seances/page.tsx › Oui, je ne viens plus": "la réponse « absent » venue d'un email, aux couleurs de la charte (Absent en rouge)",
+  "components/reunions/GestesReunion.tsx › Annuler la réunion": "annuler une réunion prévient tous ses convoqués, comme l'annulation d'un cours : le geste qui défait",
 };
 
 /**

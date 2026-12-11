@@ -16,6 +16,8 @@ import { formatHorodatage } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import type { BrouillonForm } from "@/components/bureau/FormulaireMessage";
 import { EspaceEcriture } from "@/components/bureau/EspaceEcriture";
+import { getLieux } from "@/lib/planning";
+import { lireReglagesBrouillon } from "@/lib/reunions-regles";
 import { ListeBrouillons } from "@/components/bureau/ListeBrouillons";
 import { FilMessages } from "@/components/bureau/FilMessages";
 import { BoutonCrayon } from "@/components/ui/BoutonCrayon";
@@ -176,16 +178,19 @@ function versFormulaire(m: Lus[number]): BrouillonForm {
     statut: m.statut,
     programmeJour: jour,
     programmeHeure: heure,
+    reunion: lireReglagesBrouillon(m.reunionBrouillon),
+    aDejaReunion: m.reunion !== null,
   };
 }
 
 /** Le formulaire (crayon flottant, `?vue=ecrire`) : vierge, ou le brouillon à reprendre. */
 async function Formulaire({ enAttente, reprendre }: { enAttente: Lus; reprendre?: string }) {
-  const [joignables, canaux, periodes, reglages] = await Promise.all([
+  const [joignables, canaux, periodes, reglages, lieux] = await Promise.all([
     personnesJoignables(),
     canauxProposes(),
     db.period.findMany({ where: { statut: { not: "CLOSE" } }, orderBy: { dateDebut: "desc" }, select: { id: true, nom: true } }),
     getReglagesBureau(),
+    getLieux(),
   ]);
   const ids = new Set(joignables.map((p) => p.id));
   const compte = (s: Set<string>) => [...s].filter((id) => ids.has(id)).length;
@@ -214,6 +219,7 @@ async function Formulaire({ enAttente, reprendre }: { enAttente: Lus; reprendre?
       absents={Object.fromEntries(parAbsence)}
       repris={cible ? versFormulaire(cible) : null}
       defauts={defauts}
+      lieux={lieux.map((l) => ({ cle: l.cle, lieu: l.lieu, adresse: l.adresse }))}
     />
   );
 }

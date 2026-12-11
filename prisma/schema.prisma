@@ -114,6 +114,10 @@ model User {
   messagesRecus       MessageBureauDestinataire[]
   reponsesBureau      ReponseBureau[]
   evenementsLus       EvenementLu[]
+  reunionsCreees      Reunion[]                   @relation("ReunionCreateur")
+  reunionsConvoque    ReunionConvoque[]
+  reunionsReponses    ReunionReponse[]            @relation("ReunionReponseDe")
+  procurationsRecues  ReunionReponse[]            @relation("ReunionMandataire")
   reponsesEcrites     AttendanceChange[]          @relation("HistoriqueReponseAuteur")
   ateliers            Atelier[]
   ateliersAnimes      Atelier[]                   @relation("AtelierAnimateur")
@@ -266,6 +270,7 @@ model Session {
   nonSignales        DesistementNonSignale[]
   ateliers           Atelier[]
   notifications      NotificationLog[]
+  reunionsPlacees    Reunion[]
 
   @@index([periodId, date])
   @@index([date])
@@ -756,8 +761,12 @@ model MessageBureau {
   /// Vrai : déposé depuis l'onglet Documents **sans message** — le porteur de ces documents (qui les
   /// lit, quand ils s'archivent). Jamais montré parmi les messages, jamais compté non lu.
   documentsSeuls   Boolean   @default(false)
+  /// Les réglages de la réunion d'un **brouillon** (JSON, `src/lib/reunions.ts`) : la réunion elle-même
+  /// ne naît qu'à « Programmer l'envoi », « Envoyer » ou « Créer la réunion sans publier le message ».
+  reunionBrouillon String    @default("")
   createdAt        DateTime  @default(now())
 
+  reunion       Reunion?
   auteur        User?                       @relation("MessageBureauAuteur", fields: [auteurId], references: [id], onDelete: SetNull)
   periode       Period?                     @relation(fields: [periodId], references: [id], onDelete: SetNull)
   destinataires MessageBureauDestinataire[]
@@ -835,4 +844,76 @@ model EvenementLu {
 
   @@id([userId, evenementId])
   @@index([evenementId])
+}
+
+/// **Une réunion du Bureau** (assemblée générale, réunion de bureau…), créée depuis « Écrire » de
+/// l'espace Bureau. Elle se répond comme un cours — Présent, Absent, Peut-être —, mais **ce n'est pas
+/// une séance** : elle n'entre dans aucun compteur des cours, aucun récap, aucune page publique.
+/// Ses invités sont ses **convoqués** (`ReunionConvoque`), figés à sa création : son taux se compte
+/// sur eux. Règles : `src/lib/reunions.ts`.
+model Reunion {
+  id                   String   @id @default(cuid())
+  titre                String
+  /// L'ordre du jour : le texte du message à sa création (facultatif).
+  description          String   @default("")
+  date                 String // "AAAA-MM-JJ", fuseau du club
+  heureDebut           String // "HH:MM"
+  heureFin             String // "HH:MM"
+  lieu                 String
+  adresse              String   @default("")
+  /// La cible du message à la création (TOUS, BUREAU…) : les salons ne s'annoncent que pour TOUS.
+  cible                String   @default("TOUS")
+  /// Canaux cochés à la création ("email,push,discord") : la convocation, le rappel et l'annulation les suivent.
+  canaux               String   @default("")
+  procurationsPermises Boolean  @default(false)
+  /// Combien de procurations une même personne peut porter.
+  procurationsMax      Int      @default(2)
+  /// Proposée dans « Ajouter dans la partie… » du Programme, pour être placée dans un cours.
+  placerDansProgramme  Boolean  @default(false)
+  /// Le cours où elle a été placée (et la partie), ou nul.
+  sessionId            String?
+  bloc                 Int?
+  annulee              Boolean  @default(false)
+  motifAnnulation      String?
+  /// Le message qui la convoque (nul : créée sans publier de message, ou message effacé).
+  messageId            String?  @unique
+  creeParId            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  message   MessageBureau?    @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  creePar   User?             @relation("ReunionCreateur", fields: [creeParId], references: [id], onDelete: SetNull)
+  session   Session?          @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  convoques ReunionConvoque[]
+  reponses  ReunionReponse[]
+
+  @@index([date])
+  @@index([sessionId])
+}
+
+model ReunionConvoque {
+  reunionId String
+  userId    String
+
+  reunion Reunion @relation(fields: [reunionId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([reunionId, userId])
+  @@index([userId])
+}
+
+/// La réponse d'un convoqué, et sa procuration (`mandataireId`) quand il ne vient pas.
+model ReunionReponse {
+  reunionId    String
+  userId       String
+  statut       String // PRESENT | ABSENT | PEUT_ETRE
+  mandataireId String?
+  updatedAt    DateTime @updatedAt
+
+  reunion    Reunion @relation(fields: [reunionId], references: [id], onDelete: Cascade)
+  user       User    @relation("ReunionReponseDe", fields: [userId], references: [id], onDelete: Cascade)
+  mandataire User?   @relation("ReunionMandataire", fields: [mandataireId], references: [id], onDelete: SetNull)
+
+  @@id([reunionId, userId])
+  @@index([mandataireId])
 }

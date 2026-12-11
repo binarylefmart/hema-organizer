@@ -11,6 +11,7 @@ import { rappelerPeriodeSuivante } from "./notifications/fin-periode";
 import { alerterPeriodeNonActivee } from "./notifications/periode-non-activee";
 import { envoyerRecapVeille, type BilanRecap } from "./notifications/recap";
 import { envoyerRappelsSansReponse, type BilanRappels } from "./notifications/rappels";
+import { rappelerReunionsDeDemain } from "./notifications/reunions";
 import { purgerNotifications } from "./notifications/journal";
 import { estPassageEnvois } from "./notifications/planification";
 import { heureRecap } from "./settings";
@@ -161,6 +162,8 @@ export async function envoisDuSoir(now = new Date()): Promise<{ recap: BilanReca
   } catch (e) {
     console.error("[taches] alerte « peu de monde » du soir en échec", e);
   }
+  // Les réunions du Bureau de demain : un rappel à qui vient ou hésite, comme le récap d'un cours.
+  await rappelerReunionsDeDemain(now);
   return { recap, rappels, alertesEffectif };
 }
 

@@ -10,6 +10,8 @@ import { ChiffresDuTrimestre, IndicateursAdmin, IndicateursClub, IndicateursPers
 import { BlocProgression } from "@/components/accueil/Blasons";
 import { FournisseurVue, VueSeule } from "@/components/accueil/VueAccueil";
 import { FichesProchains } from "@/components/accueil/FichesProchains";
+import { ListeReunions } from "@/components/reunions/ListeReunions";
+import { Suspense } from "react";
 import { Frise, type CoursFrise } from "@/components/accueil/Frise";
 import { VignetteProchainCours } from "@/components/accueil/VignetteProchainCours";
 import { LigneEvenement } from "@/components/accueil/LigneEvenement";
@@ -323,6 +325,12 @@ export default async function PageAccueil({ searchParams }: Props) {
                     laisserait un demi-écran de blanc à côté d'une séance à sept parties. Et l'ordre
                     ne se discute plus : **on ouvre l'application pour savoir ce qui se passe
                     mardi**, pas pour regarder ses blasons. */}
+                {/* Les réunions du Bureau où l'on est convoqué : on y répond comme à un cours. */}
+                <VueSeule vue="personnel">
+                  <Suspense fallback={null}>
+                    <ListeReunions user={user} max={2} />
+                  </Suspense>
+                </VueSeule>
                 {cr.prochaines.length > 0 && (
                   <VueSeule vue="personnel">
                     <FichesProchains seances={cr.prochaines} partEffectifMin={partEffectifMin} personnel />

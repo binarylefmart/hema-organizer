@@ -482,6 +482,7 @@ describe("état des canaux (ce que reçoit la page des réglages)", () => {
     avant.notifications.seance_annulee.discord = false;
     avant.notifications.evenement_nouveau.discord = false;
     avant.notifications.message_bureau.discord = false;
+    avant.notifications.reunion.discord = false;
     // Ce que le formulaire renvoie : Discord et WhatsApp cochés de force, et la ligne Telegram vidée.
     const force = preferencesDefaut();
     force.canaux.discord = true;

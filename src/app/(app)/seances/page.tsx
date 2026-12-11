@@ -17,6 +17,7 @@ import { Bloc, CarteSquelette, SelecteurPeriodeSquelette } from "@/components/ui
 import { GestesSeance } from "@/components/seances/GestesSeance";
 import { modeEditionDemande } from "@/components/planning/mode-edition";
 import { CarteSeance } from "@/components/seances/CarteSeance";
+import { ListeReunions } from "@/components/reunions/ListeReunions";
 import { CaseSeance, SelectionSeances, SiSelection } from "@/components/seances/SelectionSeances";
 import type { SeanceLot } from "@/components/seances/ReponseLot";
 import type { LigneSeance } from "@/components/seances/selection-seances";
@@ -657,6 +658,13 @@ export default async function PageSeances({ searchParams }: Props) {
         <DeuxColonnes
           ordre="avant"
           principal={
+            <div className="flex flex-col gap-3 sm:gap-5">
+              {/* Les réunions du Bureau, au-dessus des cours (pas pendant la recherche d'une date). */}
+              {!vue.date && (
+                <Suspense fallback={null}>
+                  <ListeReunions user={user} quand={vue.quand === "passe" ? "passe" : "avenir"} />
+                </Suspense>
+              )}
             <Suspense fallback={<ListeSquelette />}>
               <Liste
                 contenu={contenu}
@@ -668,6 +676,7 @@ export default async function PageSeances({ searchParams }: Props) {
                 lien={lien}
               />
             </Suspense>
+            </div>
           }
           cote={
             <>

@@ -105,7 +105,18 @@ export type AtelierPropose = { id: string; titre: string; proposePar: string; se
  * l'entrée de tête, et choisir une ligne lance l'ajout. Les ateliers n'y figurent que s'il y en a
  * en attente — c'est les placer qui décide de leur sort, d'où leur groupe à part.
  */
-export function entreesAjout(bloc: number, ateliers: readonly AtelierPropose[], sessionId: string): EntreeListe[] {
+/** Le préfixe des entrées « réunion » du menu d'ajout (le reste est l'identifiant de la réunion). */
+export const PREFIXE_REUNION = "reunion:";
+
+/** Une réunion du Bureau à placer, telle que le planning la connaît (`OptionsCase.reunionsAPlacer`). */
+export type ReunionProposee = { id: string; titre: string; date: string; heureDebut: string; sessionsMemeJour: readonly string[] };
+
+const jourCourt = (iso: string) =>
+  new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${iso}T12:00:00Z`));
+
+export function entreesAjout(bloc: number, ateliers: readonly AtelierPropose[], sessionId: string, reunions: readonly ReunionProposee[] = []): EntreeListe[] {
+  // Les réunions du même jour d'abord : c'est presque toujours là qu'on veut la poser.
+  const triees = [...reunions].sort((a, b) => Number(b.sessionsMemeJour.includes(sessionId)) - Number(a.sessionsMemeJour.includes(sessionId)));
   return [
     { valeur: "", libelle: `Ajouter dans la partie ${bloc}…` },
     ...NATURES_AJOUTABLES.map((n) => ({ valeur: n, libelle: NOMS_NATURE[n] })),
@@ -114,11 +125,22 @@ export function entreesAjout(bloc: number, ateliers: readonly AtelierPropose[], 
       libelle: `Atelier — ${a.titre} (${a.proposePar})${a.sessionId === sessionId ? " · souhaité ici" : ""}`,
       groupe: "Ateliers en attente",
     })),
+    ...triees.map((r) => ({
+      valeur: `${PREFIXE_REUNION}${r.id}`,
+      libelle: `Réunion — ${r.titre} (${jourCourt(r.date)}, ${r.heureDebut.replace(":", "h")})${r.sessionsMemeJour.includes(sessionId) ? " · même jour" : ""}`,
+      groupe: "Réunions du Bureau à placer",
+    })),
   ];
 }
 
 /** Ce qu'une entrée du menu d'ajout demande au serveur — `null` pour l'entrée de tête. */
-export function lireAjout(valeur: string): { nature: NatureAjoutable } | { nature: "ATELIER"; atelierId: string } | null {
+export function lireAjout(
+  valeur: string,
+): { nature: NatureAjoutable } | { nature: "ATELIER"; atelierId: string } | { nature: "REUNION"; reunionId: string } | null {
+  if (valeur.startsWith(PREFIXE_REUNION)) {
+    const reunionId = valeur.slice(PREFIXE_REUNION.length);
+    return reunionId ? { nature: "REUNION", reunionId } : null;
+  }
   if (valeur.startsWith(PREFIXE_ATELIER)) {
     const atelierId = valeur.slice(PREFIXE_ATELIER.length);
     return atelierId ? { nature: "ATELIER", atelierId } : null;

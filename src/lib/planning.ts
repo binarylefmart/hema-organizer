@@ -121,7 +121,21 @@ export type Planning = {
   modifiable: boolean;
   /** L'utilisateur courant peut programmer un atelier depuis une case */
   peutProgrammer: boolean;
+  /**
+   * Les réunions du Bureau visibles par l'utilisateur dans la période (convoqué ou groupe Bureau) :
+   * placées dans un cours (`sessionId`) ou seules à leur date. Ajoutées par la page, pas par le calcul
+   * du planning : ce ne sont pas des séances.
+   */
+  reunions?: ReunionDuProgramme[];
+  /** Les réunions à placer, pour le menu « Ajouter dans la partie… » (groupe Bureau seulement) */
+  reunionsAPlacer?: ReunionAPlacer[];
+  /** L'utilisateur appartient au groupe Bureau (il peut retirer une réunion d'un cours) */
+  gereReunions?: boolean;
 };
+
+export type ReunionDuProgramme = { id: string; titre: string; date: string; heureDebut: string; heureFin: string; lieu: string; sessionId: string | null; bloc: number | null };
+/** `sessionsMemeJour` : les cours de la même date, où la réunion est proposée en premier. */
+export type ReunionAPlacer = { id: string; titre: string; date: string; heureDebut: string; sessionsMemeJour: string[] };
 
 /** Lundi de la semaine contenant la date (AAAA-MM-JJ). */
 export function debutSemaine(iso: string): string {

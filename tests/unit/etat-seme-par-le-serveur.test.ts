@@ -207,6 +207,14 @@ const cleEtat = (e: EtatSeme) => `${e.fichier}::${e.composant}::${e.etat}`;
 const SEMES_SANS_MIROIR: Record<string, string> = {
   // Nouveau message du Bureau : la première période proposée n'est qu'un choix de départ.
   "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::periode": "création : rien à suivre",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::avecReunion": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
+  "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::titreSaisi": "ce qu'on tape : le titre du message, recopié pour l'étape 2",
+  // Les réglages d'une réunion, dans un formulaire : remonté (key) au brouillon repris comme après « Enregistrer ».
+  "src/components/bureau/EtapeReunion.tsx::ChampsReunion::cle": "formulaire : remonté (key) par son parent à chaque reprise ou enregistrement",
+  "src/components/bureau/EtapeReunion.tsx::ChampsReunion::procurations": "formulaire : remonté (key) par son parent à chaque reprise ou enregistrement",
+  "src/components/bureau/EtapeReunion.tsx::ChampsReunion::max": "formulaire : remonté (key) par son parent à chaque reprise ou enregistrement",
+  "src/components/bureau/EtapeReunion.tsx::ChampsReunion::placer": "formulaire : remonté (key) par son parent à chaque reprise ou enregistrement",
+  "src/components/reunions/GestesReunion.tsx::GestesReunion::coursChoisi": "un choix en cours (le cours où placer), rien à suivre : le geste refait la vérification",
   "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::cible": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
   "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::choisis": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",
   "src/components/bureau/FormulaireMessage.tsx::FormulaireMessage::gardes": "brouillon repris : le parent remonte le formulaire (key) à chaque choix",

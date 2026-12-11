@@ -17,6 +17,7 @@ import { HORIZON_LABELS, HORIZON_LABELS_PASSE, lireHorizon, type Horizon } from 
 import { formatDateLongue, formatDateSansAnnee, todayIso } from "@/lib/dates";
 import { AllerALAncre } from "@/components/planning/AllerALAncre";
 import { GrillePlanning } from "@/components/planning/GrillePlanning";
+import { avecReunions } from "@/lib/reunions";
 import { BoutonPartager } from "@/components/partage/BoutonPartager";
 import { partagePlanning } from "@/components/partage/contenu";
 import { SelecteurPeriode, type PeriodeOption } from "@/components/filtres/SelecteurPeriode";
@@ -349,7 +350,10 @@ export default async function PagePlanning({ searchParams }: Props) {
     // façon, et c'est la grille qui dit « aucun cours ce jour-là ».
     return (await periodePlanningParDefaut(user))?.id;
   })();
-  const planning: Promise<Planning | null> = choisie.then((id) => (id ? chargerPlanning(id, user) : null));
+  // Les réunions du Bureau de la période s'ajoutent au planning (placées dans un cours, ou seules à
+  // leur date) : ce ne sont pas des séances, elles n'entrent pas dans son calcul. Tout reste en
+  // promesses : la page n'attend pas ses données lourdes, les îlots le font.
+  const planning: Promise<Planning | null> = choisie.then((id) => (id ? chargerPlanning(id, user).then((p) => (p ? avecReunions(p, user) : p)) : null));
 
   return (
     /*

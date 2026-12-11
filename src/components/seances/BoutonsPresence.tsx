@@ -18,7 +18,7 @@ type Props = {
 
 // `text-primaire-texte` = blanc en clair, encre en sombre : le libellé du bouton choisi reste lisible
 // sur le vert / la rouille / l'ocre éclaircis du mode sombre (le blanc y tombait sous le seuil AA).
-const STYLES: Record<AttendanceStatut, { icone: NomIcone; actif: string; inactif: string; pastille: string }> = {
+export const STYLES_PRESENCE: Record<AttendanceStatut, { icone: NomIcone; actif: string; inactif: string; pastille: string }> = {
   PRESENT: {
     icone: "check",
     actif: "bg-vert text-primaire-texte border-vert",
@@ -89,10 +89,10 @@ export function BoutonsPresence({ sessionId, statut, verrouille, choix }: Props)
               className={[
                 "flex h-full min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1 text-base font-semibold leading-tight sm:flex-row sm:gap-1.5",
                 "transition active:scale-[0.97] disabled:cursor-not-allowed disabled:saturate-0",
-                actif ? `${STYLES[s].actif} shadow-bouton` : `${STYLES[s].inactif} shadow-carte`,
+                actif ? `${STYLES_PRESENCE[s].actif} shadow-bouton` : `${STYLES_PRESENCE[s].inactif} shadow-carte`,
               ].join(" ")}
             >
-              <Icone nom={STYLES[s].icone} taille={20} strokeWidth={2.5} />
+              <Icone nom={STYLES_PRESENCE[s].icone} taille={20} strokeWidth={2.5} />
               <span>{STATUT_LABELS[s]}</span>
             </button>
           );

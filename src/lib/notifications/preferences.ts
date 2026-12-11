@@ -105,6 +105,7 @@ export const TYPES_NOTIFICATION = [
   "message_bureau",
   "reponse_bureau",
   "bureau_suppression",
+  "reunion",
   "periode_suivante",
   "periode_non_activee",
 ] as const;
@@ -154,6 +155,10 @@ export const CANAUX_PAR_NOTIFICATION: Record<TypeNotification, readonly Canal[]>
   reponse_bureau: ["email", "push"],
   // Archives du Bureau bientôt effacées : un rappel à l'encadrement, pour copier sur le Drive.
   bureau_suppression: ["email", "push"],
+  // Réunion du Bureau (assemblée générale…) : convocation, rappel la veille, annulation, procuration
+  // reçue et désistement. Les salons ne reçoivent que la convocation et l'annulation d'une réunion
+  // **ouverte à tout le club**, sans aucun nom ; le reste nomme quelqu'un ou ne vise que des convoqués.
+  reunion: ["email", "push", "discord", "telegram"],
   // Affaire de bureau : la période suivante se crée entre administrateurs. Rien sur le salon —
   // annoncer au club qu'il n'a pas de trimestre après le 31 décembre n'aide personne.
   periode_suivante: ["email", "push"],
@@ -200,6 +205,8 @@ export const RAISON_API_EXCLUE: Partial<Record<TypeNotification, string>> = {
   message_bureau:
     "Un message du Bureau s'adresse aux gens du club, souvent avec des documents internes, et peut ne viser que quelques personnes choisies. Il ne sort pas du club.",
   reponse_bureau: "Ce message nomme le membre qui a répondu et cite sa réponse, à l'intention du seul bureau de l'association. Aucun nom ne sort du club.",
+  reunion:
+    "Une réunion du Bureau convoque des personnes du club, parfois quelques-unes seulement, et ses rappels nomment qui se désiste ou donne procuration. Elle ne sort pas du club.",
   bureau_suppression: "Un rappel interne au bureau de l'association, sur des messages et des documents du club qui ne sortent pas de l'application.",
   periode_suivante: "Affaire de bureau : « le trimestre suivant n'existe pas encore » est un oubli d'administrateur, pas une information pour les visiteurs du site.",
   periode_non_activee: "Même famille, même raison : « personne n'a appuyé sur Activer » ne regarde que le bureau.",
@@ -231,6 +238,7 @@ export const COUPLES_EMIS: Record<TypeNotification, readonly Canal[]> = {
   message_bureau: ["email", "push", "discord", "telegram"],
   reponse_bureau: ["email", "push"],
   bureau_suppression: ["email", "push"],
+  reunion: ["email", "push", "discord", "telegram"],
   periode_suivante: ["email", "push"],
   periode_non_activee: ["email", "push"],
 };
@@ -315,6 +323,10 @@ export const DESCRIPTIONS: Record<TypeNotification, DescriptionNotification> = {
   bureau_suppression: {
     titre: "Archives et espace du Bureau",
     quand: "Un mois, deux semaines, une semaine puis la veille de l'effacement automatique de messages et documents archivés du Bureau, au bureau de l'association, avec le lien du Drive du club pour copier ce qui doit être gardé ; et quand l'espace des documents atteint 80 % puis 95 % de sa limite, ou que le serveur manque de place.",
+  },
+  reunion: {
+    titre: "Réunions du Bureau",
+    quand: "Aux convoqués d'une réunion du Bureau (assemblée générale, réunion de bureau…) : la convocation à sa création, un rappel la veille à qui vient ou hésite, et l'annulation ; à qui reçoit une procuration ; et au bureau, quand un convoqué se désiste dans le délai réglé pour les cours. Sur les salons Discord et Telegram seulement pour une réunion ouverte à tout le club, et sans aucun nom.",
   },
   periode_suivante: {
     titre: "Période suivante à créer",
@@ -472,6 +484,7 @@ export const RAISON_ROUTAGE_FIXE: Partial<Record<TypeNotification, string>> = {
     "Il peut ne viser que quelques personnes choisies, et il mène à des documents réservés aux gens du club : chacun le reçoit à son nom, jamais sur une adresse partagée.",
   reponse_bureau: "Elle nomme le membre qui répond et ne vise que le bureau de l'association : sur la liste du club, ce serait publier la réponse de quelqu'un devant tout le monde.",
   bureau_suppression: "Un rappel au bureau de l'association seulement : la liste du club n'a pas à suivre le ménage des archives.",
+  reunion: "Une réunion ne convoque parfois que quelques personnes, et ses rappels nomment qui se désiste ou donne procuration : chacun reçoit le sien, jamais la liste du club.",
   periode_suivante: "Affaire de bureau : deux ou trois destinataires. Une liste n'économiserait rien et noierait le club sous des rappels qui ne le regardent pas.",
   periode_non_activee: "Même famille, même raison : « personne n'a appuyé sur Activer » est un oubli de bureau, pas une nouvelle du club.",
 };
@@ -551,6 +564,7 @@ export function preferencesDefaut(): PreferencesNotifications {
       message_bureau: { email: true, push: true, discord: true, telegram: true },
       reponse_bureau: { email: true, push: true },
       bureau_suppression: { email: true, push: true },
+      reunion: { email: true, push: true, discord: true, telegram: true },
       periode_suivante: { email: true, push: true },
       periode_non_activee: { email: true, push: true },
     },

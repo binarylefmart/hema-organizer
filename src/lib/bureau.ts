@@ -484,6 +484,7 @@ export async function publierMessage(
   messageId: string,
   acteur: { id: string; email: string | null } | null,
   now = new Date(),
+  options: { notifier?: boolean } = {},
 ): Promise<{ destinataires: number; bilan: BilanMessage | null } | null> {
   const m = await db.messageBureau.findUnique({
     where: { id: messageId },
@@ -513,7 +514,8 @@ export async function publierMessage(
     db.messageBureauDestinataire.createMany({ data: ids.map((userId) => ({ messageId: m.id, userId })) }),
   ]);
   const canaux = lireCanaux(m.canaux);
-  const bilan = canaux.length > 0 ? await notifierMessageBureau(m.id, canaux, now) : null;
+  // Publié avec sa réunion : c'est la convocation qui prévient (un seul email, avec le jour et le lieu).
+  const bilan = canaux.length > 0 && options.notifier !== false ? await notifierMessageBureau(m.id, canaux, now) : null;
   return { destinataires: ids.length, bilan };
 }
 
@@ -585,6 +587,10 @@ export type MessageLu = {
   cibleParam: string;
   /** Les personnes choisies (cible « choix »), pour le groupe Bureau et avant publication seulement */
   destinataireIds: string[];
+  /** Les réglages de la réunion d'un brouillon (JSON), pour le groupe Bureau */
+  reunionBrouillon: string;
+  /** La réunion que ce message convoque, s'il y en a une */
+  reunion: { id: string; date: string; heureDebut: string; heureFin: string; lieu: string; annulee: boolean } | null;
 };
 
 export const MESSAGES_BUREAU_MAX = 300;
@@ -621,6 +627,8 @@ export async function messagesLisibles(user: CurrentUser, now = new Date()): Pro
       archiveManuel: true,
       archiveManuelLe: true,
       documentsSeuls: true,
+      reunionBrouillon: true,
+      reunion: { select: { id: true, date: true, heureDebut: true, heureFin: true, lieu: true, annulee: true } },
       periode: { select: { id: true, nom: true, dateDebut: true, dateFin: true, statut: true } },
       auteur: { select: { id: true, prenom: true, nom: true } },
       documents: { select: { id: true, nom: true, type: true, taille: true, archiveLe: true, archiveManuel: true }, orderBy: { createdAt: "asc" } },
@@ -699,6 +707,8 @@ export async function messagesLisibles(user: CurrentUser, now = new Date()): Pro
       canaux: equipe ? lireCanaux(m.canaux) : [],
       cibleParam: equipe ? m.cibleParam : "",
       destinataireIds: equipe && statut !== "PUBLIE" ? m.destinataires.map((d) => d.userId) : [],
+      reunionBrouillon: equipe ? m.reunionBrouillon : "",
+      reunion: m.reunion,
     };
   });
 }

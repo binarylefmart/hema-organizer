@@ -34,6 +34,8 @@ import { Case, Champ } from "@/components/ui/Champ";
 import { ChampListe } from "@/components/ui/ChampListe";
 import { Icone } from "@/components/ui/Icone";
 import { ZoneTexte } from "@/components/ui/ZoneTexte";
+import type { ReglagesReunion } from "@/lib/reunions-regles";
+import { ChampsReunion, type LieuChoix } from "./EtapeReunion";
 
 export type PersonneChoix = { id: string; nom: string; instructeur: boolean; bureau: boolean };
 
@@ -81,6 +83,10 @@ export type BrouillonForm = {
   /** Pour un envoi programmé : jour et heure, au fuseau du club */
   programmeJour: string;
   programmeHeure: string;
+  /** Les réglages de la réunion gardés avec le brouillon */
+  reunion: Partial<ReglagesReunion> | null;
+  /** Un envoi programmé dont la réunion existe déjà (elle se règle sur sa page) */
+  aDejaReunion: boolean;
 };
 
 export function FormulaireMessage({
@@ -91,7 +97,10 @@ export function FormulaireMessage({
   brouillon = null,
   onReussite,
   defauts = DEFAUTS_LIVRES,
+  lieux = [],
 }: {
+  /** Les lieux des cours, proposés pour la réunion */
+  lieux?: readonly LieuChoix[];
   personnes: PersonneChoix[];
   canaux: CanalPropose[];
   periodes: PeriodeChoix[];
@@ -120,6 +129,14 @@ export function FormulaireMessage({
   const [absence, setAbsence] = useState(brouillon?.cible === "ABSENTS" && brouillon.cibleParam ? brouillon.cibleParam : "30");
   const [categorie, setCategorie] = useState<CategorieMessage>(brouillon?.categorie ?? "GENERAL");
   const [programmer, setProgrammer] = useState(Boolean(brouillon?.programmeJour));
+  /*
+   * **La réunion, en deuxième étape** (comme « Proposer un atelier ») : la case « Créer une réunion »
+   * transforme « Envoyer » en « Suivant » ; l'étape 2 règle la réunion et porte les boutons qui
+   * créent. Les deux étapes vivent dans le même formulaire : rien ne part avant la fin de la seconde.
+   */
+  const [avecReunion, setAvecReunion] = useState(Boolean(brouillon?.reunion) && !brouillon?.aDejaReunion);
+  const [etape, setEtape] = useState<1 | 2>(1);
+  const [titreSaisi, setTitreSaisi] = useState(brouillon?.titre ?? "");
   const documentsGardes = brouillon?.documents.filter((d) => gardes.includes(d.id)) ?? [];
   const nombre =
     cible === "TOUS"
@@ -179,6 +196,22 @@ export function FormulaireMessage({
     synchroniserChamp(suite);
   }
 
+  function suivant() {
+    const titre = (formulaire.current?.elements.namedItem("titre") as HTMLInputElement | null)?.value.trim() ?? "";
+    if (!titre) {
+      setEtat({ erreur: "Donne un titre au message : ce sera aussi celui de la réunion.", erreurs: { titre: "Donne un titre." } });
+      return;
+    }
+    if (nombre === 0) {
+      setEtat({ erreur: cible === "CHOIX" ? "Choisis au moins une personne : ce seront les convoqués." : "Personne à convoquer pour l'instant." });
+      return;
+    }
+    setTitreSaisi(titre);
+    setEtat({});
+    setEtape(2);
+    formulaire.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function envoyer(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -190,7 +223,9 @@ export function FormulaireMessage({
       });
       return;
     }
-    if (mode === "publier" && !window.confirm(`Envoyer ce message à ${nombre} personne${nombre > 1 ? "s" : ""} ?`)) return;
+    const gens = `${nombre} personne${nombre > 1 ? "s" : ""}`;
+    if (mode === "reunion_seule" && !window.confirm(`Créer la réunion et convoquer ${gens}, sans publier le message ?`)) return;
+    if (mode === "publier" && !window.confirm(avecReunion ? `Envoyer ce message et convoquer ${gens} à la réunion ?` : `Envoyer ce message à ${gens} ?`)) return;
     if (
       mode === "programmer" &&
       !window.confirm(`Programmer ce message pour ${nombre} personne${nombre > 1 ? "s" : ""} (le compte sera refait au moment de l'envoi) ?`)
@@ -203,6 +238,8 @@ export function FormulaireMessage({
       try {
         const res = await envoyerMessageBureau({}, fd);
         setEtat(res);
+        // Une erreur sur le message ramène à l'étape 1 ; une erreur sur la réunion laisse à l'étape 2.
+        if (res.erreurs && (res.erreurs.titre || res.erreurs.corps || res.erreurs.programmeJour)) setEtape(1);
         if (res.succes && onReussite) {
           onReussite(res.succes);
           router.refresh();
@@ -215,6 +252,8 @@ export function FormulaireMessage({
           setCible("TOUS");
           setCategorie("GENERAL");
           setProgrammer(false);
+          setAvecReunion(false);
+          setEtape(1);
           router.refresh();
         }
       } catch {
@@ -226,12 +265,25 @@ export function FormulaireMessage({
   }
 
   return (
-    <form ref={formulaire} onSubmit={envoyer} className="flex flex-col gap-4" noValidate>
+    <form ref={formulaire} onSubmit={envoyer} className="flex scroll-mt-28 flex-col gap-4" noValidate>
       {brouillon && <input type="hidden" name="brouillonId" value={brouillon.id} />}
+      {avecReunion && (
+        <div className="flex flex-col gap-2">
+          <p className="text-base font-semibold text-texte-secondaire" aria-live="polite">
+            Étape {etape} sur 2
+          </p>
+          <div className="flex gap-1.5" aria-hidden="true">
+            <span className="h-2 flex-1 rounded-full bg-primaire" />
+            <span className={`h-2 flex-1 rounded-full ${etape === 2 ? "bg-primaire" : "bg-bordure"}`} />
+          </div>
+        </div>
+      )}
+      <div hidden={avecReunion && etape === 2} className="flex flex-col gap-4">
       <Rubrique numero={1} titre="Le message">
         <Champ
           label="Titre"
           name="titre"
+          onChange={(ev) => setTitreSaisi(ev.currentTarget.value)}
           defaultValue={brouillon?.titre}
           required
           maxLength={MESSAGE_BUREAU_TITRE_MAX}
@@ -500,12 +552,75 @@ export function FormulaireMessage({
               <p className="col-span-2 text-sm text-texte-secondaire">À l&apos;heure du club. Les destinataires sont comptés au moment de l&apos;envoi.</p>
             </div>
           )}
+          {brouillon?.aDejaReunion ? (
+            <p className="py-2 text-sm text-texte-secondaire">Ce message convoque déjà une réunion : elle se règle sur sa page.</p>
+          ) : (
+            <label className="flex min-h-12 cursor-pointer items-start gap-3 border-t border-bordure/60 py-3">
+              <input
+                type="checkbox"
+                name="avecReunion"
+                checked={avecReunion}
+                onChange={(ev) => setAvecReunion(ev.currentTarget.checked)}
+                className="mt-px size-6 shrink-0 accent-primaire"
+              />
+              <span>
+                <strong>Créer une réunion</strong>
+                <span className="block text-sm text-texte-secondaire">
+                  Tu la régleras à l&apos;étape suivante. Les destinataires du message seront les convoqués.
+                </span>
+              </span>
+            </label>
+          )}
         </fieldset>
       </Rubrique>
+      </div>
+
+      {avecReunion && (
+        <fieldset hidden={etape !== 2} className="flex min-w-0 flex-col gap-4">
+          <legend className="mb-4 font-titre text-2xl">Quand et où a lieu la réunion ?</legend>
+          <p className="text-texte-secondaire">
+            « {titreSaisi.trim() || "Sans titre"} » · convoqués : <strong className="text-texte">{nombre}</strong> {nombre > 1 ? "destinataires" : "destinataire"} du message.
+          </p>
+          <ChampsReunion lieux={lieux} initial={brouillon?.reunion ?? null} erreurs={etat.erreurs} />
+        </fieldset>
+      )}
 
       {etat.erreur && <Alerte type="erreur">{etat.erreur}</Alerte>}
       {etat.succes && <Alerte type="succes">{etat.succes}</Alerte>}
 
+      {avecReunion && etape === 1 ? (
+        <>
+          <Bouton type="button" className="w-full" onClick={suivant}>
+            Suivant
+          </Bouton>
+          <div className="flex flex-wrap gap-3">
+            <Bouton type="submit" name="mode" value="brouillon" variante="secondaire" disabled={enCours || tropLourd}>
+              {brouillon ? "Mettre à jour le brouillon" : "Enregistrer en brouillon"}
+            </Bouton>
+          </div>
+          <p className="text-base text-texte-secondaire">Ensuite : la réunion.</p>
+        </>
+      ) : avecReunion ? (
+        <>
+          <div className="flex gap-3">
+            <Bouton type="button" variante="secondaire" className="flex-1" onClick={() => setEtape(1)} disabled={enCours}>
+              ‹ Retour
+            </Bouton>
+            <Bouton type="submit" name="mode" value={programmer ? "programmer" : "publier"} className="flex-[2] whitespace-nowrap" disabled={enCours || tropLourd} aria-busy={enCours}>
+              {enCours ? "Un instant…" : programmer ? "Programmer" : "Envoyer"}
+            </Bouton>
+          </div>
+          <div className="flex flex-col gap-3">
+            <Bouton type="submit" name="mode" value="reunion_seule" variante="secondaire" disabled={enCours}>
+              Créer la réunion sans publier le message
+            </Bouton>
+            <Bouton type="submit" name="mode" value="brouillon" variante="secondaire" disabled={enCours || tropLourd}>
+              {brouillon ? "Mettre à jour le brouillon" : "Enregistrer en brouillon"}
+            </Bouton>
+          </div>
+          {programmer && <p className="text-sm text-texte-secondaire">La réunion est créée et convoquée tout de suite ; le message partira à la date choisie.</p>}
+        </>
+      ) : (
       <div className="flex flex-wrap gap-3">
         <Bouton type="submit" name="mode" value={programmer ? "programmer" : "publier"} disabled={enCours || tropLourd} aria-busy={enCours}>
           <Icone nom={programmer ? "horloge" : "partage"} taille={20} />
@@ -523,6 +638,7 @@ export function FormulaireMessage({
           {brouillon?.statut === "PROGRAMME" ? "Remettre en brouillon" : brouillon ? "Mettre à jour le brouillon" : "Enregistrer en brouillon"}
         </Bouton>
       </div>
+      )}
     </form>
   );
 }

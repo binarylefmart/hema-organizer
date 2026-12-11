@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { formatDateCourte, formatDateSansAnnee, formatHeure, minuscule } from "@/lib/dates";
-import { caseVide, type CasePlanning, type ColonnePlanning, type Planning } from "@/lib/planning";
+import { formatDateCourte, formatDateSansAnnee, formatHeure, minuscule, nomMois, todayIso } from "@/lib/dates";
+import { caseVide, type CasePlanning, type ColonnePlanning, type Planning, type ReunionDuProgramme } from "@/lib/planning";
+import { CarteReunionProgramme } from "./ReunionsProgramme";
 import { Icone } from "@/components/ui/Icone";
 import { Alerte } from "@/components/ui/Alerte";
 import { LienBouton } from "@/components/ui/Bouton";
@@ -169,13 +170,32 @@ function lignePlanning(c: ColonnePlanning): LignePlanning | null {
   };
 }
 
-/** Séances regroupées par mois, dans l'ordre : un simple intertitre de lecture, sans navigation. */
-function groupesMois(colonnes: ColonnePlanning[], mois: Planning["mois"]): Array<{ cle: string; label: string; colonnes: ColonnePlanning[] }> {
-  const groupes: Array<{ cle: string; label: string; colonnes: ColonnePlanning[] }> = [];
-  for (const c of colonnes) {
-    const dernier = groupes.at(-1);
-    if (dernier?.cle === c.mois) dernier.colonnes.push(c);
-    else groupes.push({ cle: c.mois, label: mois.find((m) => m.cle === c.mois)?.label ?? "", colonnes: [c] });
+/** Une carte du planning : une séance, ou une réunion du Bureau seule à sa date. */
+type EntreeGrille = { type: "seance"; c: ColonnePlanning } | { type: "reunion"; r: ReunionDuProgramme };
+
+const dateEntree = (e: EntreeGrille) => (e.type === "seance" ? `${e.c.date}T${e.c.heureDebut}` : `${e.r.date}T${e.r.heureDebut}`);
+
+/**
+ * Séances (et réunions seules) regroupées par mois, dans l'ordre : un simple intertitre de lecture,
+ * sans navigation. Une réunion ne s'insère qu'**entre** les séances affichées — jamais au-delà de la
+ * fenêtre choisie, qu'elle élargirait en silence.
+ */
+function groupesMois(colonnes: ColonnePlanning[], mois: Planning["mois"], reunions: readonly ReunionDuProgramme[] = []): Array<{ cle: string; label: string; entrees: EntreeGrille[] }> {
+  // La fenêtre « à venir » commence aujourd'hui, pas au premier cours : une réunion d'un samedi qui
+  // précède le prochain cours doit s'y lire.
+  const aujourdHui = todayIso();
+  const premier = colonnes[0] && colonnes[0].date >= aujourdHui ? aujourdHui : (colonnes[0]?.date ?? "");
+  const dernier = colonnes.at(-1)?.date ?? "";
+  const entrees: EntreeGrille[] = [
+    ...colonnes.map((c) => ({ type: "seance" as const, c })),
+    ...reunions.filter((r) => r.date >= premier && r.date <= dernier).map((r) => ({ type: "reunion" as const, r })),
+  ].sort((a, b) => dateEntree(a).localeCompare(dateEntree(b)));
+  const groupes: Array<{ cle: string; label: string; entrees: EntreeGrille[] }> = [];
+  for (const e of entrees) {
+    const cle = e.type === "seance" ? e.c.mois : e.r.date.slice(0, 7);
+    const precedent = groupes.at(-1);
+    if (precedent?.cle === cle) precedent.entrees.push(e);
+    else groupes.push({ cle, label: mois.find((m) => m.cle === cle)?.label ?? nomMois(cle), entrees: [e] });
   }
   return groupes;
 }
@@ -249,7 +269,15 @@ export function GrillePlanning({
   const enEdition = peutModifier && modeEdition;
   const options = enEdition ? optionsDepuis(p) : optionsDepuis({ ...p, modifiable: false, peutProgrammer: false });
   if (colonnes.length === 0) return <EtatVidePlanning />;
-  const mois = groupesMois(colonnes, p.mois);
+  // Les réunions du Bureau : placées dans un cours (lues dans sa carte), ou seules à leur date.
+  const reunions = p.reunions ?? [];
+  const placees = new Map<string, ReunionDuProgramme[]>();
+  for (const r of reunions) if (r.sessionId) placees.set(r.sessionId, [...(placees.get(r.sessionId) ?? []), r]);
+  const mois = groupesMois(
+    colonnes,
+    p.mois,
+    reunions.filter((r) => !r.sessionId),
+  );
   const plusieursMois = mois.length > 1;
   // Les cartes sont rendues **toutes** ici, y compris celles qui attendent derrière le bouton : le
   // serveur fait le même travail qu'avant, c'est le navigateur qui n'en monte que le début.
@@ -268,21 +296,29 @@ export function GrillePlanning({
             },
           ]
         : []),
-      ...m.colonnes.map((c) => ({
-        estSeance: true,
-        noeud: (
-          <CarteSeancePlanning
-            key={c.id}
-            c={c}
-            gestion={gestion}
-            modifiable={options.modifiable}
-            options={options}
-            cible={c.id === cibleId}
-            // La case de la sélection multiple : jamais sur une séance annulée ni commencée, dont le programme est verrouillé.
-            selection={enEdition && !c.annulee && !c.commencee ? <CaseSeancePlanning id={c.id} jour={jourCase(c.date)} /> : undefined}
-          />
-        ),
-      })),
+      ...m.entrees.map((e) => {
+        // Une réunion seule n'est pas une séance : elle ne compte pas dans la coupure « 5 séances ».
+        if (e.type === "reunion") return { estSeance: false, noeud: <CarteReunionProgramme key={`reunion-${e.r.id}`} r={e.r} /> };
+        const c = e.c;
+        return {
+          estSeance: true,
+          noeud: (
+            <CarteSeancePlanning
+              key={c.id}
+              c={c}
+              gestion={gestion}
+              modifiable={options.modifiable}
+              options={options}
+              cible={c.id === cibleId}
+              reunions={placees.get(c.id) ?? []}
+              // Retirer une réunion d'un cours : le groupe Bureau, en modification.
+              reunionsRetirables={enEdition && p.gereReunions === true}
+              // La case de la sélection multiple : jamais sur une séance annulée ni commencée, dont le programme est verrouillé.
+              selection={enEdition && !c.annulee && !c.commencee ? <CaseSeancePlanning id={c.id} jour={jourCase(c.date)} /> : undefined}
+            />
+          ),
+        };
+      }),
     ]),
   );
   return (
@@ -360,6 +396,8 @@ function CarteSeancePlanning({
   options,
   cible = false,
   selection,
+  reunions = [],
+  reunionsRetirables = false,
 }: {
   c: ColonnePlanning;
   gestion: boolean;
@@ -367,6 +405,9 @@ function CarteSeancePlanning({
   options?: OptionsCase;
   cible?: boolean;
   selection?: ReactNode;
+  /** Les réunions du Bureau placées dans ce cours */
+  reunions?: readonly ReunionDuProgramme[];
+  reunionsRetirables?: boolean;
 }) {
   const figee = c.commencee && !c.annulee;
   const parties = partiesVisibles(c, modifiable && !figee);
@@ -397,10 +438,10 @@ function CarteSeancePlanning({
       ) : figee && modifiable && options ? (
         // En mode modification, la séance commencée garde la lecture : mêmes listes, aucun contrôle.
         <FournisseurOptions valeur={{ ...options, modifiable: false, peutProgrammer: false }}>
-          <ListeParties sessionId={c.id} parties={parties} />
+          <ListeParties sessionId={c.id} parties={parties} reunions={reunions} />
         </FournisseurOptions>
       ) : (
-        <ListeParties sessionId={c.id} parties={parties} />
+        <ListeParties sessionId={c.id} parties={parties} reunions={reunions} reunionsRetirables={reunionsRetirables} />
       )}
     </article>
   );

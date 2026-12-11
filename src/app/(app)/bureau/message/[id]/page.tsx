@@ -5,7 +5,9 @@ import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { modeEditionDemande } from "@/components/planning/mode-edition";
 import { FicheMessage } from "@/components/bureau/FicheMessage";
-import { MarquerLu, ModifierMessage } from "@/components/bureau/FormulairesMessage";
+import { AjouterReunion, MarquerLu, ModifierMessage } from "@/components/bureau/FormulairesMessage";
+import { formatDateLongue, formatHoraire } from "@/lib/dates";
+import { getLieux } from "@/lib/planning";
 import { Alerte } from "@/components/ui/Alerte";
 import { LienBouton } from "@/components/ui/Bouton";
 import { Carte } from "@/components/ui/Carte";
@@ -83,6 +85,25 @@ export default async function PageMessageBureau({ params, searchParams }: Props)
             <Carte titre="Corriger le message">
               <ModifierMessage id={m.id} titre={m.titre} corps={m.corps} categorie={m.categorie} />
             </Carte>
+          )}
+          {/* La réunion du message : ajoutée après coup si le message n'en a pas, sinon un lien vers sa page. */}
+          {enEdition && m.statut === "PUBLIE" && !m.reunion && (
+            <Carte titre="Ajouter une réunion">
+              <AjouterReunion id={m.id} nombre={m.nombreDestinataires} lieux={(await getLieux()).map((l) => ({ cle: l.cle, lieu: l.lieu, adresse: l.adresse }))} />
+            </Carte>
+          )}
+          {m.reunion && (
+            <Alerte type="info" titre={m.reunion.annulee ? "Réunion annulée" : "Ce message convoque une réunion"}>
+              <p>
+                {formatDateLongue(m.reunion.date)}, {formatHoraire(m.reunion.heureDebut, m.reunion.heureFin)} · {m.reunion.lieu}
+              </p>
+              <p className="mt-3">
+                <LienBouton href={`/reunions/${m.reunion.id}`} variante="secondaire" taille="petite">
+                  <Icone nom="calendrier" taille={16} />
+                  {m.peutGerer ? "Gérer la réunion" : "Répondre à la réunion"}
+                </LienBouton>
+              </p>
+            </Alerte>
           )}
           {enEdition && m.statut !== "PUBLIE" && (
             <Alerte type="info" titre={m.statut === "PROGRAMME" ? "Envoi programmé" : "Brouillon"}>

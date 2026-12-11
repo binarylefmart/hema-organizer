@@ -4,6 +4,7 @@ import { SEPARATEUR_PARTIE } from "@/components/seances/programme-cours";
 import { useState } from "react";
 
 import { ajouterPartie, deplacerElement, retirerPartie } from "@/actions/planning";
+import { placerReunion } from "@/actions/reunions";
 import { enParallele, nomElement, nomPartie, partiesNommees } from "@/lib/constants";
 import type { CasePlanning } from "@/lib/planning";
 import { Icone } from "@/components/ui/Icone";
@@ -15,6 +16,8 @@ import { classesPartie } from "@/components/seances/teintes";
 import { CaseEditeur } from "./CaseEditeur";
 import { ListePartiesTelephone } from "./ListePartiesTelephone";
 import { useActionPartie } from "./useActionPartie";
+import { ReunionsPlacees } from "./ReunionsProgramme";
+import type { ReunionDuProgramme } from "@/lib/planning";
 import { useEcranTelephone } from "@/components/ui/useEcranTelephone";
 import { useOptionsCase } from "./ContexteOptions";
 import { useBrouillon } from "./ContexteBrouillon";
@@ -67,9 +70,23 @@ import { confirmationRetrait, pasVoisins, entreesAjout, grouperParPartie, lireAj
  * **sans attendre** « Appliquer les modifications » : un élément provisoire n'aurait pas
  * d'identifiant à donner au rangement. Seul le **contenu** des cases passe par le brouillon.
  */
-export function ListeParties({ sessionId, parties, compact = false }: { sessionId: string; parties: CasePlanning[]; compact?: boolean }) {
+export function ListeParties({
+  sessionId,
+  parties,
+  compact = false,
+  reunions = [],
+  reunionsRetirables = false,
+}: {
+  sessionId: string;
+  parties: CasePlanning[];
+  compact?: boolean;
+  /** Les réunions du Bureau placées dans ce cours : lues dans leur partie, après ses éléments. */
+  reunions?: readonly ReunionDuProgramme[];
+  reunionsRetirables?: boolean;
+}) {
   const { modifiable } = useOptionsCase();
   const telephone = useEcranTelephone();
+  const reunionsDe = (bloc: number) => reunions.filter((r) => (r.bloc ?? 1) === bloc);
   /*
    * **Sur un téléphone, en modification, la liste se règle par gestes** (`ListePartiesTelephone`) :
    * une ligne compacte par élément, qu'on touche pour la régler, qu'on glisse pour la retirer, qu'on
@@ -83,11 +100,21 @@ export function ListeParties({ sessionId, parties, compact = false }: { sessionI
         parties={parties}
         compact={compact}
         ajout={(bloc) => <AjouterDansPartie sessionId={sessionId} bloc={bloc} />}
-        pied={<PiedCarte sessionId={sessionId} bloc={nombreDeParties(parties) + 1} />}
+        pied={
+          <>
+            <ReunionsPlacees reunions={reunions} retirable={reunionsRetirables} nbParties={nombreDeParties(parties)} />
+            <PiedCarte sessionId={sessionId} bloc={nombreDeParties(parties) + 1} />
+          </>
+        }
       />
     );
   }
-  if (parties.length === 0 && !modifiable) return <p className="text-texte-secondaire">Programme à venir.</p>;
+  if (parties.length === 0 && !modifiable)
+    return reunions.length > 0 ? (
+      <ReunionsPlacees reunions={reunions} retirable={reunionsRetirables} nbParties={1} />
+    ) : (
+      <p className="text-texte-secondaire">Programme à venir.</p>
+    );
   const nbParties = nombreDeParties(parties);
   const gestes = modifiable;
   /*
@@ -144,10 +171,13 @@ export function ListeParties({ sessionId, parties, compact = false }: { sessionI
                 </li>
               ))}
             </ul>
+            <ReunionsPlacees reunions={reunionsDe(groupe.bloc)} retirable={reunionsRetirables} nbParties={1} />
             {gestes && <AjouterDansPartie sessionId={sessionId} bloc={groupe.bloc} />}
           </section>
         );
       })}
+      {/* Une réunion dont la partie ne s'affiche pas (vide en lecture, ou retirée depuis) : en fin de cours. */}
+      <ReunionsPlacees reunions={reunions.filter((r) => !groupes.some((g) => g.bloc === (r.bloc ?? 1)))} retirable={reunionsRetirables} nbParties={1} />
       {modifiable && <PiedCarte sessionId={sessionId} bloc={nbParties + 1} />}
     </div>
   );
@@ -272,7 +302,7 @@ function BoutonsElement({
  * pas : il se calcule. Le focus reste sur le déclencheur, qui ne se démonte pas.
  */
 function AjouterDansPartie({ sessionId, bloc }: { sessionId: string; bloc: number }) {
-  const { ateliersDisponibles, peutProgrammer } = useOptionsCase();
+  const { ateliersDisponibles, peutProgrammer, reunionsAPlacer } = useOptionsCase();
   const [enVol, start, erreur] = useActionPartie();
   const id = `ajout-${sessionId}-${bloc}`;
   const libelle = `Ajouter dans la partie ${bloc}`;
@@ -286,11 +316,16 @@ function AjouterDansPartie({ sessionId, bloc }: { sessionId: string; bloc: numbe
         libelleId={`${id}-libelle`}
         libelle={libelle}
         valeur=""
-        entrees={entreesAjout(bloc, peutProgrammer ? ateliersDisponibles : [], sessionId)}
+        entrees={entreesAjout(bloc, peutProgrammer ? ateliersDisponibles : [], sessionId, reunionsAPlacer ?? [])}
         disabled={enVol}
         onChoisir={(v) => {
           const ajout = lireAjout(v);
           if (!ajout) return;
+          // Une réunion du Bureau ne devient pas un élément du programme : elle se place dans le cours.
+          if (ajout.nature === "REUNION") {
+            start(() => placerReunion({ reunionId: ajout.reunionId, sessionId, bloc }));
+            return;
+          }
           start(() => ajouterPartie({ sessionId, bloc, ...ajout }));
         }}
         className="min-h-12 w-full rounded-xl border-2 border-dashed border-bordure/70 bg-transparent px-3 text-base font-semibold text-texte sm:w-auto sm:min-w-64"

@@ -2,6 +2,18 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.95.0
+
+### Nouveautés
+
+- **bureau** : ajouter une réunion à un message déjà publié
+- **bureau** : réunions du Bureau — convocation, réponses, procurations, programme
+
+### Autres changements
+
+- réunions du Bureau dans CLAUDE.md et l'état d'avancement
+- **etat** : v0.94.0 publiée
+
 ## 0.94.0
 
 ### Nouveautés

@@ -6,6 +6,7 @@ import { Bouton } from "@/components/ui/Bouton";
 import { Carte } from "@/components/ui/Carte";
 import { Icone } from "@/components/ui/Icone";
 import { FormulaireMessage, type BrouillonForm, type CanalPropose, type DefautsFormulaire, type PeriodeChoix, type PersonneChoix } from "./FormulaireMessage";
+import type { LieuChoix } from "./EtapeReunion";
 
 /**
  **Le formulaire du Bureau** (ouvert par le crayon flottant, `?vue=ecrire`) : vierge, ou un brouillon
@@ -19,7 +20,9 @@ export function EspaceEcriture({
   absents,
   repris: reprisInitial,
   defauts,
+  lieux,
 }: {
+  lieux: readonly LieuChoix[];
   personnes: PersonneChoix[];
   canaux: CanalPropose[];
   periodes: PeriodeChoix[];
@@ -69,6 +72,7 @@ export function EspaceEcriture({
             absents={absents}
             brouillon={repris}
             defauts={defauts}
+            lieux={lieux}
             onReussite={(texte) => {
               setSucces(texte);
               setRepris(null);
