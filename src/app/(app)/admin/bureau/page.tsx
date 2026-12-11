@@ -2,20 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth/current-user";
 import { espaceDocuments, etatBureau, getReglagesBureau } from "@/lib/bureau";
-import { CONSERVATIONS_MOIS, LIMITES_MO, libelleLimite } from "@/lib/bureau-archives";
+import { libelleLimite } from "@/lib/bureau-archives";
 import { CANAUX_BUREAU, LIBELLES_CANAL_BUREAU, libelleTaille } from "@/lib/bureau-documents";
 import { enregistrerReglagesBureau } from "@/actions/bureau";
 import { CarteStockage } from "./CarteStockage";
 import { Carte } from "@/components/ui/Carte";
-import { Case, Champ } from "@/components/ui/Champ";
-import { ChampListe } from "@/components/ui/ChampListe";
+import { Case } from "@/components/ui/Champ";
 import { DeuxPiles } from "@/components/ui/DeuxPiles";
 import { FormulaireAction } from "@/components/ui/FormulaireAction";
 
 export const metadata: Metadata = { title: "Bureau — réglages" };
-
-const libelleConservation = (m: number) =>
-  m < 12 ? `${m} mois après la fin de leur période` : `${m / 12} an${m > 12 ? "s" : ""} après la fin de leur période`;
 
 /**
  * **Réglages de l'espace Bureau** (`/bureau`) : le lien du Drive (le bouton de la page), la durée de
@@ -40,93 +36,51 @@ export default async function PageReglagesBureau() {
       </div>
       <DeuxPiles
         gauche={
-          <Carte titre="Réglages">
-            <FormulaireAction action={enregistrerReglagesBureau} bouton="Enregistrer les réglages du Bureau">
-              <fieldset className="flex flex-col gap-3" id="drive">
-                <legend className="mb-1 text-lg font-semibold">Drive du club</legend>
-                <Champ
-                  label="Adresse du Drive"
-                  name="lienDrive"
-                  type="url"
-                  inputMode="url"
-                  defaultValue={r.lienDrive}
-                  placeholder="https://drive.google.com/…"
-                  aide="S'il mène à un kDrive, à Google Drive ou à OneDrive, il sert aussi au stockage des documents (carte « Stockage des documents »). Le bouton « Drive du club » de la page Bureau y mène, comme « Copier sur le Drive » sur chaque message et le lien des rappels avant effacement. Un rond flottant y mène aussi depuis toutes les pages de l'application, pour tout le monde : règle les droits de partage dans le Drive lui-même. Vide = pas de bouton."
-                />
-              </fieldset>
+          <div className="flex flex-col gap-5">
+            {/* **Le stockage d'abord** : il décide des options qui suivent (serveur ou Drive). */}
+            <CarteStockage lienDrive={r.lienDrive} />
+            <Carte titre="Messages">
+              <FormulaireAction action={enregistrerReglagesBureau} bouton="Enregistrer les réglages des messages">
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="mb-1 text-lg font-semibold">Canaux cochés d&apos;office</legend>
+                  <p className="text-sm text-texte-secondaire">
+                    Ce que « Prévenir par » coche quand on écrit un message (parmi les canaux configurés). L&apos;auteur peut toujours changer, et les réglages
+                    de la matrice <Link href="/admin/notifications">Notifications</Link> s&apos;appliquent en plus.
+                  </p>
+                  {CANAUX_BUREAU.map((c) => (
+                    <Case
+                      key={c}
+                      label={LIBELLES_CANAL_BUREAU[c]}
+                      name="canalDefaut"
+                      id={`canal-defaut-${c}`}
+                      value={c}
+                      defaultChecked={r.canauxDefaut.includes(c)}
+                    />
+                  ))}
+                </fieldset>
 
-              <fieldset className="flex flex-col gap-3 border-t border-bordure/60 pt-4">
-                <legend className="mb-1 text-lg font-semibold">Archives</legend>
-                <Case
-                  label="Effacer automatiquement les archives"
-                  name="suppressionAuto"
-                  id="suppressionAuto"
-                  defaultChecked={r.suppressionAuto}
-                />
-                <p className="-mt-2 text-sm text-texte-secondaire">Décoché : rien n&apos;est jamais effacé, ni rappel ni date d&apos;effacement. Seule la limite d&apos;espace veille.</p>
-                <ChampListe
-                  label="Les effacer au bout de"
-                  name="conservationMois"
-                  id="conservationMois"
-                  valeur={String(r.conservationMois)}
-                  entrees={CONSERVATIONS_MOIS.map((m) => ({ valeur: String(m), libelle: libelleConservation(m) }))}
-                  aide="Deux ans au plus. À la fin d'une période, ses messages passent dans « Archivés » ; si l'effacement automatique est coché, ils sont effacés avec leurs documents une fois ce délai écoulé (entretien de 7 h). Le groupe Bureau est prévenu un mois, deux semaines, une semaine puis la veille, avec la marche à suivre pour les copier sur le Drive. Un message épinglé n'est jamais effacé."
-                />
-              </fieldset>
-
-              <fieldset className="flex flex-col gap-3 border-t border-bordure/60 pt-4" id="espace">
-                <legend className="mb-1 text-lg font-semibold">Espace des documents</legend>
-                <ChampListe
-                  label="Taille totale permise aux documents"
-                  name="limiteMo"
-                  id="limiteMo"
-                  valeur={String(espace.limiteMo)}
-                  entrees={LIMITES_MO.map((m) => ({ valeur: String(m), libelle: libelleLimite(m) }))}
-                  aide="Le garde-fou du serveur : au-delà, un envoi avec documents est refusé (le message invite à passer par le Drive). Le groupe Bureau est prévenu à 80 % puis 95 %, et si le disque du serveur passe sous 1 Go libre. Rien n'est effacé pour faire de la place."
-                />
-              </fieldset>
-
-              <fieldset className="flex flex-col gap-1 border-t border-bordure/60 pt-4">
-                <legend className="mb-1 text-lg font-semibold">Canaux cochés d&apos;office</legend>
-                <p className="text-sm text-texte-secondaire">
-                  Ce que « Prévenir par » coche quand on écrit un message (parmi les canaux configurés). L&apos;auteur peut toujours changer, et les réglages de
-                  la matrice <Link href="/admin/notifications">Notifications</Link> s&apos;appliquent en plus.
-                </p>
-                {CANAUX_BUREAU.map((c) => (
+                <fieldset className="flex flex-col gap-1 border-t border-bordure/60 pt-4">
+                  <legend className="mb-1 text-lg font-semibold">Options</legend>
                   <Case
-                    key={c}
-                    label={LIBELLES_CANAL_BUREAU[c]}
-                    name="canalDefaut"
-                    id={`canal-defaut-${c}`}
-                    value={c}
-                    defaultChecked={r.canauxDefaut.includes(c)}
+                    label="Les membres peuvent répondre aux messages (l'auteur décide message par message)"
+                    name="reponsesPermises"
+                    id="reponsesPermises"
+                    defaultChecked={r.reponsesPermises}
                   />
-                ))}
-              </fieldset>
-
-              <fieldset className="flex flex-col gap-1 border-t border-bordure/60 pt-4">
-                <legend className="mb-1 text-lg font-semibold">Options</legend>
-                <Case
-                  label="Les membres peuvent répondre aux messages (l'auteur décide message par message)"
-                  name="reponsesPermises"
-                  id="reponsesPermises"
-                  defaultChecked={r.reponsesPermises}
-                />
-                <Case
-                  label="« Autoriser les réponses des membres » coché d'office"
-                  name="reponsesDefaut"
-                  id="reponsesDefaut"
-                  defaultChecked={r.reponsesDefaut}
-                />
-                <Case label="« Demander une confirmation de lecture » coché d'office" name="accuseDefaut" id="accuseDefaut" defaultChecked={r.accuseDefaut} />
-              </fieldset>
-            </FormulaireAction>
-          </Carte>
+                  <Case
+                    label="« Autoriser les réponses des membres » coché d'office"
+                    name="reponsesDefaut"
+                    id="reponsesDefaut"
+                    defaultChecked={r.reponsesDefaut}
+                  />
+                  <Case label="« Demander une confirmation de lecture » coché d'office" name="accuseDefaut" id="accuseDefaut" defaultChecked={r.accuseDefaut} />
+                </fieldset>
+              </FormulaireAction>
+            </Carte>
+          </div>
         }
         droite={
           <>
-            {/* **Où vivent les documents** : le serveur, ou le Drive du club. Ses formulaires portent des secrets et exigent un code récent. */}
-            <CarteStockage lienDrive={r.lienDrive} />
             <Carte titre="Le groupe Bureau">
               {etat.groupe.length === 0 ? (
                 <p className="font-semibold text-rouge">Personne n&apos;est du groupe Bureau : personne ne peut écrire depuis la page Bureau.</p>
@@ -162,15 +116,26 @@ export default async function PageReglagesBureau() {
                 <dt className="text-texte-secondaire">Disque du serveur</dt>
                 <dd className="font-semibold">{espace.libreDisque === null ? "inconnu" : `${libelleTaille(espace.libreDisque)} libres`}</dd>
               </dl>
-              {/* La jauge de l'espace des documents, contre sa limite. */}
-              <div className="mt-3 flex flex-col gap-1">
-                <div className="h-3 overflow-hidden rounded-full bg-surface-douce" role="img" aria-label={`Espace des documents : ${pourcent} % de ${libelleLimite(espace.limiteMo)}`}>
-                  <div className={`h-full rounded-full ${pourcent >= 95 ? "bg-rouge" : pourcent >= 80 ? "bg-or" : "bg-primaire"}`} style={{ width: `${Math.max(pourcent, 1)}%` }} />
-                </div>
-                <p className="text-sm text-texte-secondaire">
-                  {libelleTaille(espace.utilise)} sur {libelleLimite(espace.limiteMo)} ({pourcent} %)
-                </p>
-              </div>
+              {!espace.surDrive && (
+                <>
+                  {/* La jauge de l'espace des documents, contre sa limite. */}
+                  <div className="mt-3 flex flex-col gap-1">
+                    <div
+                      className="h-3 overflow-hidden rounded-full bg-surface-douce"
+                      role="img"
+                      aria-label={`Espace des documents : ${pourcent} % de ${libelleLimite(espace.limiteMo)}`}
+                    >
+                      <div
+                        className={`h-full rounded-full ${pourcent >= 95 ? "bg-rouge" : pourcent >= 80 ? "bg-or" : "bg-primaire"}`}
+                        style={{ width: `${Math.max(pourcent, 1)}%` }}
+                      />
+                    </div>
+                    <p className="text-sm text-texte-secondaire">
+                      {libelleTaille(espace.utilise)} sur {libelleLimite(espace.limiteMo)} ({pourcent} %)
+                    </p>
+                  </div>
+                </>
+              )}
               <p className="mt-3 text-sm text-texte-secondaire">
                 La notification « Message du Bureau » et ses canaux se règlent dans <Link href="/admin/notifications">Notifications</Link>.
               </p>

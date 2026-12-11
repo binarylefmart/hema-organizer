@@ -38,7 +38,7 @@ import { audit } from "./audit";
 import { db } from "./db";
 import { can, personnesDuClub } from "./permissions";
 import { CLES, getSetting, setSetting } from "./settings";
-import { ErreurDrive, fournisseurActif, fournisseurDe } from "./drive";
+import { ErreurDrive, fournisseurActif, fournisseurDe, getStockage } from "./drive";
 import { SERVICES_DRIVE, type ServiceDrive } from "./drive-regles";
 import { CACHE_KDRIVE_JOURS, cheminDocuments, REPRISE_KDRIVE_MINUTES } from "./drive-regles";
 
@@ -180,9 +180,13 @@ export async function setSuppressionAuto(actif: boolean): Promise<void> {
 }
 
 /** La conservation en vigueur : `null` quand rien ne s'efface (effacement automatique coupé). */
+/**
+ * La durée de conservation qui s'applique, ou `null` (rien n'est effacé). **Sur le Drive du club, rien
+ * n'est jamais effacé** : les réglages d'effacement ne valent que pour le stockage sur le serveur.
+ */
 async function conservationEnVigueur(): Promise<number | null> {
-  const [mois, auto] = await Promise.all([getConservationMois(), getSuppressionAuto()]);
-  return auto ? mois : null;
+  const [mois, auto, stockage] = await Promise.all([getConservationMois(), getSuppressionAuto(), getStockage()]);
+  return auto && stockage === "serveur" ? mois : null;
 }
 
 /** La période d'un envoi fait aujourd'hui (`periodeDuJour`), ou `null` (hors période). */
@@ -236,7 +240,8 @@ export function etatDocDe(message: EtatArchive, d: { archiveManuel: boolean | nu
  * Un document archivé seul part à sa propre échéance. Rend le nombre d'éléments effacés.
  */
 export async function purgerMessagesArchives(now = new Date()): Promise<number> {
-  if (!(await getSuppressionAuto())) return 0;
+  // Effacement coupé, ou documents sur le Drive du club (rien n'y est jamais effacé) : rien à faire.
+  if ((await conservationEnVigueur()) === null) return 0;
   const [mois, messages] = await Promise.all([
     getConservationMois(),
     db.messageBureau.findMany({
@@ -274,7 +279,8 @@ export async function purgerMessagesArchives(now = new Date()): Promise<number> 
  * message (archivé seul) est annoncé à part, à sa propre échéance. Rend le nombre d'emails partis.
  */
 export async function alerterSuppressionsProchaines(now = new Date()): Promise<number> {
-  if (!(await getSuppressionAuto())) return 0;
+  // Effacement coupé, ou documents sur le Drive du club (rien n'y est jamais effacé) : rien à faire.
+  if ((await conservationEnVigueur()) === null) return 0;
   const [mois, lienDrive, messages] = await Promise.all([
     getConservationMois(),
     getLienDrive(),
@@ -323,9 +329,12 @@ export async function setLimiteMo(mo: number): Promise<void> {
  * **L'espace des documents** : ce qu'ils pèsent (somme des tailles en base), la limite réglée, et la
  * place libre sur le disque du serveur (`null` si le système ne sait pas la dire).
  */
-export async function espaceDocuments(): Promise<{ utilise: number; limiteMo: number; libreDisque: number | null }> {
-  // Un document rangé sur le kDrive ne pèse plus sur le serveur (sa copie de passage s'efface seule).
-  const [agg, limiteMo] = await Promise.all([db.documentBureau.aggregate({ _sum: { taille: true }, where: { distantId: null } }), getLimiteMo()]);
+export async function espaceDocuments(): Promise<{ utilise: number; limiteMo: number; libreDisque: number | null; surDrive: boolean }> {
+  // Un document rangé sur le Drive ne pèse plus sur le serveur (sa copie de passage s'efface seule) ;
+  // et sur le Drive, la limite d'espace du serveur ne s'applique plus (seul le disque libre veille).
+  const [agg, limiteReglee, stockage] = await Promise.all([db.documentBureau.aggregate({ _sum: { taille: true }, where: { distantId: null } }), getLimiteMo(), getStockage()]);
+  const surDrive = stockage === "drive";
+  const limiteMo = surDrive ? 1_000_000 : limiteReglee;
   let libreDisque: number | null = null;
   try {
     const dossier = dossierDocuments();
@@ -335,7 +344,7 @@ export async function espaceDocuments(): Promise<{ utilise: number; limiteMo: nu
   } catch {
     libreDisque = null;
   }
-  return { utilise: agg._sum.taille ?? 0, limiteMo, libreDisque };
+  return { utilise: agg._sum.taille ?? 0, limiteMo, libreDisque, surDrive };
 }
 
 /**

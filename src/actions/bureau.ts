@@ -7,7 +7,6 @@ import { AccesRefuse, assertPermission, exigerReauth, requireUser, type CurrentU
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import {
   effacerFichiersOrphelins,
-  getLienDrive,
   enregistrerDocument,
   destinatairesDe,
   periodeDEnvoi,
@@ -53,7 +52,7 @@ import { caseCochee, champ, type FormState } from "@/lib/form";
 import { notifierReponseBureau, relancerConfirmations, type BilanMessage } from "@/lib/notifications/bureau";
 import { creerReunion } from "@/lib/reunions";
 import { CHAMPS_REUNION, lireReglagesReunion, type ReglagesReunion } from "@/lib/reunions-regles";
-import { ErreurDrive, estConnecte, getStockage, setStockage } from "@/lib/drive";
+import { ErreurDrive, estConnecte, setStockage } from "@/lib/drive";
 import { getConfigKdrive, reglerDepuisLien, setConfigKdrive } from "@/lib/drive/kdrive";
 import { etatOAuth, getConfigOAuth, lireEtatOAuth, setConfigOAuth, terminerConnexion, urlAutorisation } from "@/lib/drive/oauth";
 import { redirect } from "next/navigation";
@@ -670,8 +669,9 @@ export async function supprimerMessageBureau(messageId: string): Promise<FormSta
 }
 
 /**
- * **Les réglages du Bureau** (*Espace admin → Bureau*) : le lien du Drive, la conservation des
- * archives, ce que le formulaire coche d'office, et si les réponses des membres peuvent s'ouvrir.
+ * **Les réglages des messages** (*Espace admin → Bureau*) : ce que le formulaire d'envoi coche d'office,
+ * et si les membres peuvent répondre. Le stockage (lien du Drive, effacement des archives, limite
+ * d'espace) se règle à part, dans « Stockage des documents ».
  */
 export async function enregistrerReglagesBureau(_prev: FormState, fd: FormData): Promise<FormState> {
   let user: CurrentUser;
@@ -680,59 +680,17 @@ export async function enregistrerReglagesBureau(_prev: FormState, fd: FormData):
   } catch (e) {
     return refus(e);
   }
-  const url = champ(fd, "lienDrive").trim();
-  if (url !== "" && !lienDriveValide(url))
-    return { erreur: "Colle une adresse qui commence par https://", erreurs: { lienDrive: "Adresse https:// attendue." } };
-  const mois = Number(champ(fd, "conservationMois"));
-  if (!(CONSERVATIONS_MOIS as readonly number[]).includes(mois)) return { erreur: "Choisis une durée de conservation dans la liste." };
   const reglages = {
     canauxDefaut: canauxRetenus(fd.getAll("canalDefaut"), "TOUS"),
     reponsesDefaut: caseCochee(fd, "reponsesDefaut"),
     accuseDefaut: caseCochee(fd, "accuseDefaut"),
     reponsesPermises: caseCochee(fd, "reponsesPermises"),
   };
-  const limiteMo = Number(champ(fd, "limiteMo"));
-  if (!(LIMITES_MO as readonly number[]).includes(limiteMo)) return { erreur: "Choisis une limite d'espace dans la liste." };
-  await setLienDrive(url);
-  const kdrive = await suivreLienDrive(url);
-  await setConservationMois(mois);
-  const suppressionAuto = caseCochee(fd, "suppressionAuto");
-  await setSuppressionAuto(suppressionAuto);
-  await setLimiteMo(limiteMo);
   await setReglagesBureau(reglages);
-  await audit(user, "bureau.reglages", null, { lienDrive: url !== "", conservationMois: mois, suppressionAuto, limiteMo, ...reglages });
+  await audit(user, "bureau.reglages", null, reglages);
   revalidatePath("/bureau");
   revalidatePath("/admin/bureau");
-  return { succes: `Réglages du Bureau enregistrés.${kdrive}` };
-}
-
-/**
- * Le lien du Drive du club a changé : le stockage le suit. Un autre kDrive → on y règle l'accès avec le
- * jeton enregistré ; un service non reconnu ou pas connecté → les nouveaux documents restent sur le
- * serveur. Rend une phrase à ajouter au message, ou rien.
- */
-async function suivreLienDrive(lien: string): Promise<string> {
-  if ((await getStockage()) !== "drive") return "";
-  const service = serviceDuLien(lien);
-  if (service === "kdrive") {
-    const config = await getConfigKdrive();
-    const lu = lireLienDossier(lien);
-    if (config && lu && lu.driveId !== config.driveId) {
-      const r = await reglerDepuisLien(config.jeton, lien, cheminParDefaut((await identite()).nomCourt));
-      if (!r.ok) {
-        await setStockage("serveur");
-        return ` Le jeton enregistré n'ouvre pas ce kDrive (${r.raison}) : les documents restent sur le serveur.`;
-      }
-      await setConfigKdrive(r.config);
-    }
-  }
-  if (!service || !(await estConnecte(service))) {
-    await setStockage("serveur");
-    return service
-      ? ` ${NOMS_SERVICE[service]} n'est pas encore connecté : les documents restent sur le serveur (carte « Stockage des documents »).`
-      : " Ce lien n'est ni un kDrive, ni Google Drive, ni OneDrive : les nouveaux documents restent sur le serveur.";
-  }
-  return ` Le stockage suit ce Drive (${NOMS_SERVICE[service]}).`;
+  return { succes: "Réglages des messages enregistrés." };
 }
 
 /** À qui peut aller un document déposé seul (sans message) : les groupes, sans liste de personnes. */
@@ -846,12 +804,31 @@ export async function enregistrerStockageBureau(_prev: FormState, fd: FormData):
   const stockage = champ(fd, "stockage") === "drive" ? "drive" : "serveur";
   const jetonSaisi = champ(fd, "jeton").trim();
   if (jetonSaisi.length > 400) return { erreur: "Ce jeton est trop long pour en être un." };
-  const lienDrive = await getLienDrive();
+  const lienDrive = champ(fd, "lienDrive").trim();
+  if (lienDrive !== "" && !lienDriveValide(lienDrive)) return { erreur: "Le lien du Drive du club doit commencer par https://" };
+  // Sur le serveur seulement : l'effacement des archives et la limite d'espace (sur le Drive, rien n'est effacé).
+  let optionsServeur: { suppressionAuto: boolean; mois: number; limiteMo: number } | null = null;
+  if (stockage === "serveur") {
+    const mois = Number(champ(fd, "conservationMois"));
+    const limiteMo = Number(champ(fd, "limiteMo"));
+    if (!(CONSERVATIONS_MOIS as readonly number[]).includes(mois)) return { erreur: "Choisis une durée de conservation dans la liste." };
+    if (!(LIMITES_MO as readonly number[]).includes(limiteMo)) return { erreur: "Choisis une limite d'espace dans la liste." };
+    optionsServeur = { suppressionAuto: caseCochee(fd, "suppressionAuto"), mois, limiteMo };
+  }
+  await setLienDrive(lienDrive);
+  if (optionsServeur) {
+    await setSuppressionAuto(optionsServeur.suppressionAuto);
+    await setConservationMois(optionsServeur.mois);
+    await setLimiteMo(optionsServeur.limiteMo);
+  }
   const service = serviceDuLien(lienDrive);
   if (stockage === "drive" && !service) {
+    await setStockage("serveur");
+    revalidatePath("/admin/bureau");
     return {
-      erreur:
-        "Le lien du Drive du club (dans « Réglages ») ne mène ni à un kDrive, ni à Google Drive, ni à OneDrive : les documents restent sur le serveur.",
+      erreur: lienDrive
+        ? "Lien enregistré, mais il ne mène ni à un kDrive, ni à Google Drive, ni à OneDrive : les documents restent sur le serveur."
+        : "Colle le lien du Drive du club (kDrive, Google Drive ou OneDrive) pour y ranger les documents.",
     };
   }
   // Le kDrive : un nouveau jeton, ou un lien qui mène désormais à un autre kDrive — on (re)vérifie.
@@ -866,15 +843,16 @@ export async function enregistrerStockageBureau(_prev: FormState, fd: FormData):
     }
   }
   if (stockage === "drive" && service && !(await estConnecte(service))) {
+    revalidatePath("/admin/bureau");
     return {
       erreur:
         service === "kdrive"
           ? "Colle le jeton d'accès Infomaniak pour ranger les documents sur le kDrive."
-          : `Connecte d'abord ${NOMS_SERVICE[service]} (bouton « Connecter » ci-dessous) : les documents restent sur le serveur en attendant.`,
+          : `Lien enregistré. Connecte maintenant ${NOMS_SERVICE[service]} (bouton « Connecter » ci-dessous) : les documents restent sur le serveur en attendant.`,
     };
   }
   await setStockage(stockage);
-  await audit(user, "bureau.stockage", null, { stockage, service, jetonChange: Boolean(jetonSaisi) });
+  await audit(user, "bureau.stockage", null, { stockage, service, lienDrive: lienDrive !== "", jetonChange: Boolean(jetonSaisi), ...(optionsServeur ?? {}) });
   if (stockage === "drive") void synchroniserDrive({ max: 50 });
   revalidatePath("/admin/bureau");
   return {

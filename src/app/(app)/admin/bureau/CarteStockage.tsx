@@ -1,5 +1,6 @@
-import { connecterDrive, enregistrerStockageBureau } from "@/actions/bureau";
-import { CACHE_KDRIVE_JOURS, cheminParDefaut, NOMS_SERVICE, serviceDuLien } from "@/lib/drive-regles";
+import { connecterDrive } from "@/actions/bureau";
+import { getLimiteMo, getReglagesBureau } from "@/lib/bureau";
+import { cheminParDefaut, NOMS_SERVICE, serviceDuLien } from "@/lib/drive-regles";
 import { estConnecte, getStockage } from "@/lib/drive";
 import { getConfigKdrive } from "@/lib/drive/kdrive";
 import { adresseRetour, getConfigOAuth, type ServiceOAuth } from "@/lib/drive/oauth";
@@ -7,8 +8,8 @@ import { db } from "@/lib/db";
 import { identite } from "@/lib/identite";
 import { Carte } from "@/components/ui/Carte";
 import { Champ } from "@/components/ui/Champ";
-import { ChampListe } from "@/components/ui/ChampListe";
 import { FormulaireAction } from "@/components/ui/FormulaireAction";
+import { FormStockage } from "./FormStockage";
 
 /** Le pas-à-pas de la déclaration de l'application chez Google et chez Microsoft (une fois par club). */
 const GUIDES: Record<ServiceOAuth, string[]> = {
@@ -37,7 +38,7 @@ const GUIDES: Record<ServiceOAuth, string[]> = {
  */
 export async function CarteStockage({ lienDrive }: { lienDrive: string }) {
   const service = serviceDuLien(lienDrive);
-  const [stockage, connecte, kdrive, oauth, surDrive, enAttente, club] = await Promise.all([
+  const [stockage, connecte, kdrive, oauth, surDrive, enAttente, club, reglages, limiteMo] = await Promise.all([
     getStockage(),
     service ? estConnecte(service) : Promise.resolve(false),
     getConfigKdrive(),
@@ -45,6 +46,8 @@ export async function CarteStockage({ lienDrive }: { lienDrive: string }) {
     db.documentBureau.count({ where: { distantId: { not: null } } }),
     db.documentBureau.count({ where: { distantId: null } }),
     identite(),
+    getReglagesBureau(),
+    getLimiteMo(),
   ]);
   const dossier = cheminParDefaut(club.nomCourt).join("/");
   return (
@@ -60,8 +63,24 @@ export async function CarteStockage({ lienDrive }: { lienDrive: string }) {
           ) : lienDrive ? (
             "Le lien du Drive du club ne mène ni à un kDrive, ni à Google Drive, ni à OneDrive : il reste un bouton, et les documents restent sur le serveur."
           ) : (
-            "Règle d'abord le lien du Drive du club, dans « Réglages » : kDrive, Google Drive ou OneDrive."
+            "Pas encore de lien du Drive du club : les documents sont sur le serveur."
           )}
+        </p>
+
+
+
+        <FormStockage
+          stockage={stockage}
+          lienDrive={lienDrive}
+          jetonKdrive={kdrive !== null}
+          suppressionAuto={reglages.suppressionAuto}
+          conservationMois={reglages.conservationMois}
+          limiteMo={limiteMo}
+          dossier={service === "kdrive" ? `Documents communs/${dossier}` : dossier}
+        />
+        <p className="text-sm">
+          Sur le Drive : <strong>{surDrive}</strong> document{surDrive > 1 ? "s" : ""} · sur le serveur seulement : <strong>{enAttente}</strong>
+          {stockage === "drive" && enAttente > 0 ? " (ils y partent peu à peu, toutes les quinze minutes)" : ""}.
         </p>
 
         {(service === "google" || service === "onedrive") && (
@@ -99,42 +118,6 @@ export async function CarteStockage({ lienDrive }: { lienDrive: string }) {
             </p>
           </FormulaireAction>
         )}
-
-        <FormulaireAction action={enregistrerStockageBureau} bouton="Enregistrer le stockage">
-          <ChampListe
-            label="Où ranger les documents du Bureau"
-            name="stockage"
-            id="stockage-choix"
-            valeur={stockage}
-            entrees={[
-              { valeur: "serveur", libelle: "Sur le serveur de l'application" },
-              { valeur: "drive", libelle: "Sur le Drive du club" },
-            ]}
-            aide={`Sur le serveur (par défaut, et tant que le Drive n'est pas connecté) : les documents restent sur le disque de l'application, avec la limite d'espace et l'effacement des archives réglés plus haut. Sur le Drive, ils y sont synchronisés, et le serveur n'en garde qu'une copie de passage, effacée ${CACHE_KDRIVE_JOURS} jours après la dernière consultation et rapatriée à la demande. Les membres ouvrent toujours les documents depuis l'application, qui vérifie qu'ils leur sont adressés.`}
-          />
-          {service === "kdrive" && (
-            <Champ
-              label="Jeton d'accès Infomaniak"
-              name="jeton"
-              id="jeton"
-              type="password"
-              autoComplete="off"
-              aide={
-                kdrive
-                  ? "Un jeton est enregistré : il ne s'affiche jamais. Laisse vide pour le garder, ou colle un nouveau jeton pour le remplacer (par exemple s'il a expiré)."
-                  : "À quoi il sert : il autorise l'application à déposer les documents du Bureau dans le kDrive du club et à les relire quand quelqu'un les ouvre. Sans jeton, les documents restent sur le serveur. Pour le créer : manager Infomaniak → ton profil → Développeur → Jetons d'API → « Créer un jeton », scope « drive » seulement, durée illimitée. Il est vérifié, rangé chiffré, et ne s'affiche plus jamais."
-              }
-            />
-          )}
-          <p className="text-sm text-texte-secondaire">
-            Rien n&apos;est jamais effacé du Drive : c&apos;est l&apos;archive du club, même quand un message est effacé de l&apos;application. Changer ces réglages
-            redemande ton code.
-          </p>
-          <p className="text-sm">
-            Sur le Drive : <strong>{surDrive}</strong> document{surDrive > 1 ? "s" : ""} · sur le serveur seulement : <strong>{enAttente}</strong>
-            {stockage === "drive" && enAttente > 0 ? " (ils y partent peu à peu, toutes les quinze minutes)" : ""}.
-          </p>
-        </FormulaireAction>
       </div>
     </Carte>
   );

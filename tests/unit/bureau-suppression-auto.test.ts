@@ -33,15 +33,17 @@ describe("rappel avant effacement : la marche à suivre vers le Drive", () => {
 
 describe("effacement automatique : une option", () => {
   const src = lire("src/lib/bureau.ts");
-  it("coupé, ni effacement ni rappel", () => {
-    expect(src).toMatch(/purgerMessagesArchives[\s\S]{0,120}if \(!\(await getSuppressionAuto\(\)\)\) return 0;/);
-    expect(src).toMatch(/alerterSuppressionsProchaines[\s\S]{0,120}if \(!\(await getSuppressionAuto\(\)\)\) return 0;/);
+  it("coupé — ou documents sur le Drive du club —, ni effacement ni rappel", () => {
+    expect(src).toMatch(/purgerMessagesArchives[\s\S]{0,260}if \(\(await conservationEnVigueur\(\)\) === null\) return 0;/);
+    expect(src).toMatch(/alerterSuppressionsProchaines[\s\S]{0,260}if \(\(await conservationEnVigueur\(\)\) === null\) return 0;/);
+    expect(src).toMatch(/return auto && stockage === "serveur" \? mois : null;/);
   });
   it("allumé tant que rien n'est enregistré", () => {
     expect(src).toMatch(/getSetting\(CLES\.bureauSuppressionAuto\)\) !== "0"/);
   });
   it("le réglage est dans Espace admin → Bureau", () => {
-    expect(lire("src/app/(app)/admin/bureau/page.tsx")).toMatch(/name="suppressionAuto"/);
+    // Dans « Stockage des documents », et seulement pour le stockage sur le serveur.
+    expect(lire("src/app/(app)/admin/bureau/FormStockage.tsx")).toMatch(/name="suppressionAuto"/);
     expect(lire("src/actions/bureau.ts")).toMatch(/caseCochee\(fd, "suppressionAuto"\)/);
   });
 });

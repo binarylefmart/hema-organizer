@@ -2,6 +2,16 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.97.1
+
+### Nouveautés
+
+- **bureau** : l'écran du stockage part du mode — serveur ou Drive
+
+### Autres changements
+
+- **etat** : v0.97.0 publiée
+
 ## 0.97.0
 
 ### Nouveautés
