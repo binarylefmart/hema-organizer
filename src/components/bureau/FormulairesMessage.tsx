@@ -68,12 +68,12 @@ export function AjouterReunion({ id, nombre, lieux }: { id: string; nombre: numb
   return (
     <FormulaireAction
       action={ajouterReunionAuMessage}
-      bouton="Créer la réunion et convoquer"
-      confirmation={`Créer la réunion et convoquer les ${nombre} destinataire${nombre > 1 ? "s" : ""} du message ?`}
+      bouton="Créer la réunion"
+      confirmation={`Créer la réunion pour les ${nombre} destinataire${nombre > 1 ? "s" : ""} du message ? Aucune notification ne part.`}
     >
       <input type="hidden" name="messageId" value={id} />
       <p className="text-texte-secondaire">
-        Convoqués : les <strong className="text-texte">{nombre}</strong> destinataire{nombre > 1 ? "s" : ""} du message. Ils reçoivent une convocation.
+        Convoqués : les <strong className="text-texte">{nombre}</strong> destinataire{nombre > 1 ? "s" : ""} du message. Aucune notification ne part : le message publié fait foi.
       </p>
       <ChampsReunion lieux={lieux} initial={null} prefixeId={`reunion-${id}`} />
     </FormulaireAction>

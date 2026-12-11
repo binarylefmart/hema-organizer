@@ -1,6 +1,7 @@
 import { filtrerAccesActif } from "@/lib/acces-actif";
 import { CANAUX_BUREAU, type CanalBureau } from "@/lib/bureau-documents";
 import { db } from "@/lib/db";
+import { formatDateLongue, formatHoraire } from "@/lib/dates";
 import { baseUrl } from "@/lib/env";
 import { enqueueEmail } from "@/lib/email/mailer";
 import type { EmailContenu } from "@/lib/email/templates/layout";
@@ -46,7 +47,16 @@ export type MessageAnnonce = {
   cible: string;
   auteur: { prenom: string; nom: string } | null;
   documents: { nom: string }[];
+  /** La réunion que le message convoque : la publication du message est ce qui la fait savoir. */
+  reunion?: { id: string; date: string; heureDebut: string; heureFin: string; lieu: string; annulee: boolean } | null;
 };
+
+/** « 📅 Réunion : samedi 12 décembre 2026 — 14h00 à 17h00 · Salle des fêtes » (ou rien). */
+function ligneReunion(m: MessageAnnonce): string | null {
+  const r = m.reunion;
+  if (!r || r.annulee) return null;
+  return `📅 Réunion : ${formatDateLongue(r.date)} — ${formatHoraire(r.heureDebut, r.heureFin)} · ${r.lieu}`;
+}
 
 export const EXTRAIT_MESSAGE_MAX = 400;
 
@@ -81,6 +91,7 @@ function ligneDocuments(m: MessageAnnonce): string | null {
 export function emailMessageBureau(args: { prenom: string; message: MessageAnnonce; nomApp: string }): { sujet: string; contenu: EmailContenu } {
   const m = args.message;
   const docs = ligneDocuments(m);
+  const reunion = ligneReunion(m);
   return {
     sujet: `📣 ${m.titre}`,
     contenu: {
@@ -88,9 +99,13 @@ export function emailMessageBureau(args: { prenom: string; message: MessageAnnon
       paragraphes: [
         `${signature(m)} t'envoie un message depuis le Bureau : « ${m.titre} ».`,
         ...(m.corps.trim() ? [m.corps.trim()] : []),
+        ...(reunion ? [`${reunion}\nDis si tu viens : Présent, Absent ou Peut-être.`] : []),
         ...(docs ? [`${docs}\nLes documents se consultent dans l'application, une fois connecté(e).`] : []),
       ],
-      boutons: [{ label: docs ? "Voir le message et les documents" : "Voir le message", url: urlBureau(m.id) }],
+      boutons: [
+        ...(reunion && m.reunion ? [{ label: "Répondre à la réunion", url: `${baseUrl()}/reunions/${m.reunion.id}` }] : []),
+        { label: docs ? "Voir le message et les documents" : "Voir le message", url: urlBureau(m.id) },
+      ],
       piedDePage: [`Message envoyé par ${args.nomApp}.`, `Tu choisis les messages que tu reçois dans « Mon profil » : ${baseUrl()}/profil`],
     },
   };
@@ -99,10 +114,11 @@ export function emailMessageBureau(args: { prenom: string; message: MessageAnnon
 export function chargeMessagePush(m: MessageAnnonce): ChargePush {
   const docs = m.documents.length;
   const extrait = m.corps.replace(/\s+/g, " ").trim().slice(0, 120);
+  const reunion = ligneReunion(m);
   return {
     titre: `Bureau — ${m.titre}`,
-    corps: extrait || (docs > 0 ? `${docs} document${docs > 1 ? "s" : ""} à consulter` : `De ${signature(m)}`),
-    url: `/bureau/message/${m.id}`,
+    corps: reunion ? reunion.replace("📅 ", "") : extrait || (docs > 0 ? `${docs} document${docs > 1 ? "s" : ""} à consulter` : `De ${signature(m)}`),
+    url: m.reunion && reunion ? `/reunions/${m.reunion.id}` : `/bureau/message/${m.id}`,
     tag: `bureau-${m.id}`,
   };
 }
@@ -114,7 +130,13 @@ export function embedMessageBureau(m: MessageAnnonce, nomClub: string): DiscordE
   return {
     title: `📣 ${m.titre}`,
     url: urlBureau(m.id),
-    description: [...(extrait ? [extrait, ""] : []), ...(docs ? [docs, ""] : []), `✍️ ${signature(m)}`, `👉 Dans l'app : ${urlBureau(m.id)}`].join("\n"),
+    description: [
+      ...(extrait ? [extrait, ""] : []),
+      ...(ligneReunion(m) ? [ligneReunion(m) as string, ""] : []),
+      ...(docs ? [docs, ""] : []),
+      `✍️ ${signature(m)}`,
+      `👉 Dans l'app : ${urlBureau(m.id)}`,
+    ].join("\n"),
     color: COULEUR_BLEU,
     footer: { text: nomClub },
   };
@@ -148,6 +170,7 @@ export async function notifierMessageBureau(messageId: string, canaux: readonly 
         auteurId: true,
         auteur: { select: { prenom: true, nom: true } },
         documents: { select: { nom: true }, orderBy: { createdAt: "asc" } },
+        reunion: { select: { id: true, date: true, heureDebut: true, heureFin: true, lieu: true, annulee: true } },
         destinataires: {
           select: { user: { select: { id: true, prenom: true, email: true, actif: true, rappelEmail: true, preferencesNotifications: true, service: true } } },
         },

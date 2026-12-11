@@ -114,11 +114,18 @@ export type ReunionProposee = { id: string; titre: string; date: string; heureDe
 const jourCourt = (iso: string) =>
   new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${iso}T12:00:00Z`));
 
-export function entreesAjout(bloc: number, ateliers: readonly AtelierPropose[], sessionId: string, reunions: readonly ReunionProposee[] = []): EntreeListe[] {
+export function entreesAjout(
+  bloc: number,
+  ateliers: readonly AtelierPropose[],
+  sessionId: string,
+  reunions: readonly ReunionProposee[] = [],
+  /** « Ajouter une partie… » : le même menu, pour la partie qui n'existe pas encore. */
+  nouvellePartie = false,
+): EntreeListe[] {
   // Les réunions du même jour d'abord : c'est presque toujours là qu'on veut la poser.
   const triees = [...reunions].sort((a, b) => Number(b.sessionsMemeJour.includes(sessionId)) - Number(a.sessionsMemeJour.includes(sessionId)));
   return [
-    { valeur: "", libelle: `Ajouter dans la partie ${bloc}…` },
+    { valeur: "", libelle: nouvellePartie ? "Ajouter une partie…" : `Ajouter dans la partie ${bloc}…` },
     ...NATURES_AJOUTABLES.map((n) => ({ valeur: n, libelle: NOMS_NATURE[n] })),
     ...ateliers.map((a) => ({
       valeur: `${PREFIXE_ATELIER}${a.id}`,

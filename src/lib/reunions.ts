@@ -2,7 +2,7 @@ import type { CurrentUser } from "@/lib/auth/current-user";
 import { addDays, seanceCommencee, seancePassee, todayIso } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
-import { compteursReunion, mandatairesPossibles, type CompteursReunion, type ReglagesReunion } from "@/lib/reunions-regles";
+import { compteursReunion, mandatairesPossibles, reponsesEffectives, type CompteursReunion, type ReglagesReunion, type ReponseReunion } from "@/lib/reunions-regles";
 
 /**
  * **Les réunions du Bureau, côté base.** Les règles pures vivent dans `reunions-regles.ts`.
@@ -26,7 +26,11 @@ function filtreVisible(user: UserVue) {
 
 const nomDe = (u: { prenom: string; nom: string }) => `${u.prenom} ${u.nom}`.trim();
 
-const SELECT_REUNION = {
+/**
+ * Ce qu'une carte lit. Le cours où la réunion est placée apporte ses **réponses** (elles valent pour la
+ * réunion) et dit si la personne y est invitée (sa réponse au cours suit alors la réunion).
+ */
+const selectReunion = (userId: string) => ({
   id: true,
   titre: true,
   description: true,
@@ -44,10 +48,18 @@ const SELECT_REUNION = {
   sessionId: true,
   bloc: true,
   messageId: true,
-  session: { select: { date: true, heureDebut: true, lieu: true } },
+  session: {
+    select: {
+      date: true,
+      heureDebut: true,
+      lieu: true,
+      attendances: { select: { userId: true, statut: true } },
+      period: { select: { membres: { where: { userId }, select: { userId: true } } } },
+    },
+  },
   convoques: { select: { user: { select: { id: true, prenom: true, nom: true, actif: true, service: true } } } },
   reponses: { select: { userId: true, statut: true, mandataireId: true } },
-} as const;
+}) as const;
 
 export type ReunionCarte = {
   id: string;
@@ -82,6 +94,11 @@ export type ReunionCarte = {
   placement: { sessionId: string; bloc: number; date: string; heureDebut: string; lieu: string } | null;
   /** Le groupe Bureau : annuler, modifier, placer, effacer */
   gestion: boolean;
+  /**
+   * Placée dans un cours où la personne est invitée : **sa réponse au cours vaut pour la réunion**. Elle
+   * répond sur la carte du cours, et la réunion se lit dans cette carte (pas de seconde carte).
+   */
+  suitLeCours: boolean;
 };
 
 type LigneReunion = {
@@ -101,7 +118,7 @@ type LigneReunion = {
   sessionId: string | null;
   bloc: number | null;
   messageId: string | null;
-  session: { date: string; heureDebut: string; lieu: string } | null;
+  session: { date: string; heureDebut: string; lieu: string; attendances: { userId: string; statut: string }[]; period: { membres: { userId: string }[] } } | null;
   convoques: { user: { id: string; prenom: string; nom: string; actif: boolean; service: boolean } }[];
   reponses: { userId: string; statut: string; mandataireId: string | null }[];
 };
@@ -113,7 +130,9 @@ function versCarte(r: LigneReunion, user: UserVue, now: Date): ReunionCarte {
     .sort((a, b) => nomDe(a).localeCompare(nomDe(b), "fr"));
   const convoques = new Set(gens.map((u) => u.id));
   const parId = new Map(gens.map((u) => [u.id, nomDe(u)]));
-  const reponses = r.reponses.filter((x) => convoques.has(x.userId));
+  // Placée dans un cours : les réponses au cours valent pour la réunion.
+  const presencesCours = r.session ? new Map(r.session.attendances.map((a) => [a.userId, a.statut])) : null;
+  const reponses: ReponseReunion[] = reponsesEffectives([...convoques], r.reponses, presencesCours);
   const moi = reponses.find((x) => x.userId === user.id) ?? null;
   const statutDe = new Map(reponses.map((x) => [x.userId, x.statut]));
   const listes = {
@@ -122,7 +141,7 @@ function versCarte(r: LigneReunion, user: UserVue, now: Date): ReunionCarte {
     absents: gens.filter((u) => statutDe.get(u.id) === "ABSENT").map(nomDe),
     sansReponse: gens.filter((u) => !statutDe.has(u.id)).map(nomDe),
     procurations: reponses
-      .filter((x) => x.statut !== "PRESENT" && x.mandataireId && convoques.has(x.mandataireId))
+      .filter((x) => x.statut !== "PRESENT" && x.mandataireId && convoques.has(x.mandataireId) && statutDe.get(x.mandataireId) !== "ABSENT")
       .map((x) => ({ de: parId.get(x.userId) ?? "?", a: parId.get(x.mandataireId as string) ?? "?" })),
   };
   const peutDonner = r.procurationsPermises && (moi?.statut === "ABSENT" || moi?.statut === "PEUT_ETRE");
@@ -143,7 +162,10 @@ function versCarte(r: LigneReunion, user: UserVue, now: Date): ReunionCarte {
     compteurs: compteursReunion(convoques, reponses),
     convoque: convoques.has(user.id),
     monStatut: moi?.statut ?? null,
-    maProcuration: moi?.mandataireId && moi.statut !== "PRESENT" && parId.has(moi.mandataireId) ? { id: moi.mandataireId, nom: parId.get(moi.mandataireId) as string } : null,
+    maProcuration:
+      moi?.mandataireId && moi.statut !== "PRESENT" && parId.has(moi.mandataireId) && statutDe.get(moi.mandataireId) !== "ABSENT"
+        ? { id: moi.mandataireId, nom: parId.get(moi.mandataireId) as string }
+        : null,
     procurationsRecues: reponses.filter((x) => x.mandataireId === user.id && x.statut !== "PRESENT").map((x) => parId.get(x.userId) ?? "?"),
     mandataires: peutDonner
       ? mandatairesPossibles({ donneurId: user.id, convoques: gens.map((u) => ({ id: u.id, nom: nomDe(u) })), reponses, max: r.procurationsMax })
@@ -154,6 +176,7 @@ function versCarte(r: LigneReunion, user: UserVue, now: Date): ReunionCarte {
     placement:
       r.sessionId && r.session ? { sessionId: r.sessionId, bloc: r.bloc ?? 1, date: r.session.date, heureDebut: r.session.heureDebut, lieu: r.session.lieu } : null,
     gestion: gereReunions(user),
+    suitLeCours: Boolean(r.session && r.session.period.membres.length > 0 && convoques.has(user.id)),
   };
 }
 
@@ -164,7 +187,7 @@ function versCarte(r: LigneReunion, user: UserVue, now: Date): ReunionCarte {
 export async function reunionsAVenir(user: UserVue, now = new Date()): Promise<ReunionCarte[]> {
   const lignes = await db.reunion.findMany({
     where: { date: { gte: todayIso(now) }, ...filtreVisible(user) },
-    select: SELECT_REUNION,
+    select: selectReunion(user.id),
     orderBy: [{ date: "asc" }, { heureDebut: "asc" }],
     take: 50,
   });
@@ -175,7 +198,7 @@ export async function reunionsAVenir(user: UserVue, now = new Date()): Promise<R
 export async function reunionsPassees(user: UserVue, now = new Date()): Promise<ReunionCarte[]> {
   const lignes = await db.reunion.findMany({
     where: { date: { lt: todayIso(now), gte: addDays(todayIso(now), -366) }, ...filtreVisible(user) },
-    select: SELECT_REUNION,
+    select: selectReunion(user.id),
     orderBy: [{ date: "desc" }, { heureDebut: "desc" }],
     take: 50,
   });
@@ -185,8 +208,47 @@ export async function reunionsPassees(user: UserVue, now = new Date()): Promise<
 /** Une réunion, si la personne peut la voir ; `null` sinon (l'écran répond « introuvable »). */
 export async function reunionPour(user: UserVue, id: string, now = new Date()): Promise<ReunionCarte | null> {
   if (!id || id.length > 64) return null;
-  const r = await db.reunion.findFirst({ where: { id, ...filtreVisible(user) }, select: SELECT_REUNION });
+  const r = await db.reunion.findFirst({ where: { id, ...filtreVisible(user) }, select: selectReunion(user.id) });
   return r ? versCarte(r, user, now) : null;
+}
+
+/**
+ * Les réunions placées dans ces cours, visibles par la personne : elles se lisent **dans** la carte
+ * du cours (Séances, accueil) au lieu d'une seconde carte.
+ */
+export async function reunionsDesSeances(user: UserVue, sessionIds: readonly string[], now = new Date()): Promise<Map<string, ReunionCarte[]>> {
+  const parSeance = new Map<string, ReunionCarte[]>();
+  if (sessionIds.length === 0) return parSeance;
+  const lignes = await db.reunion.findMany({
+    where: { sessionId: { in: [...sessionIds] }, ...filtreVisible(user) },
+    select: selectReunion(user.id),
+    orderBy: [{ date: "asc" }, { heureDebut: "asc" }],
+  });
+  for (const r of lignes) {
+    if (!r.sessionId) continue;
+    parSeance.set(r.sessionId, [...(parSeance.get(r.sessionId) ?? []), versCarte(r, user, now)]);
+  }
+  return parSeance;
+}
+
+/**
+ * **Les réponses d'une réunion telles qu'elles valent** (serveur) : celles du cours où elle est placée
+ * priment. Lu par les actions (procuration) et par le rappel de la veille.
+ */
+export async function etatReponsesReunion(reunionId: string): Promise<{ reponses: ReponseReunion[]; convoques: string[]; sessionId: string | null; periodId: string | null }> {
+  const r = await db.reunion.findUnique({
+    where: { id: reunionId },
+    select: {
+      sessionId: true,
+      session: { select: { periodId: true, attendances: { select: { userId: true, statut: true } } } },
+      convoques: { select: { userId: true } },
+      reponses: { select: { userId: true, statut: true, mandataireId: true } },
+    },
+  });
+  if (!r) return { reponses: [], convoques: [], sessionId: null, periodId: null };
+  const convoques = r.convoques.map((c) => c.userId);
+  const cours = r.session ? new Map(r.session.attendances.map((a) => [a.userId, a.statut])) : null;
+  return { reponses: reponsesEffectives(convoques, r.reponses, cours), convoques, sessionId: r.sessionId, periodId: r.session?.periodId ?? null };
 }
 
 /* ───────────────────────────── Programme ───────────────────────────── */

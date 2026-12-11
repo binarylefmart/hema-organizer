@@ -10,8 +10,9 @@ import { seanceCommencee } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { champ, type FormState } from "@/lib/form";
 import { can } from "@/lib/permissions";
+import { etatReponsesReunion } from "@/lib/reunions";
 import { lireReglagesReunion, refusProcuration } from "@/lib/reunions-regles";
-import { notifierAnnulationReunion, notifierConvocation, notifierProcuration, signalerDesistementReunion } from "@/lib/notifications/reunions";
+import { notifierAnnulationReunion, notifierProcuration, signalerDesistementReunion } from "@/lib/notifications/reunions";
 
 /**
  * **Les réunions du Bureau** : répondre (Présent, Absent, Peut-être), donner procuration, et — pour le
@@ -39,7 +40,16 @@ function revalider(id?: string) {
 async function reunionOuverte(user: CurrentUser, reunionId: string) {
   const r = await db.reunion.findFirst({
     where: { id: reunionId, convoques: { some: { userId: user.id } } },
-    select: { id: true, titre: true, date: true, heureDebut: true, annulee: true, procurationsPermises: true, procurationsMax: true },
+    select: {
+      id: true,
+      titre: true,
+      date: true,
+      heureDebut: true,
+      annulee: true,
+      procurationsPermises: true,
+      procurationsMax: true,
+      session: { select: { period: { select: { membres: { where: { userId: user.id }, select: { userId: true } } } } } },
+    },
   });
   if (!r) return { erreur: "Cette réunion n'est pas disponible." } as const;
   if (r.annulee) return { erreur: "Cette réunion est annulée." } as const;
@@ -60,6 +70,8 @@ export async function repondreReunion(input: { reunionId: string; statut: string
   if (!lu.success) return { ok: false, erreur: "Réponse non reconnue." };
   const o = await reunionOuverte(user, lu.data.reunionId);
   if ("erreur" in o) return { ok: false, erreur: o.erreur as string };
+  // Placée dans un cours où la personne est invitée : sa réponse au cours vaut pour la réunion.
+  if ((o.r.session?.period.membres.length ?? 0) > 0) return { ok: false, erreur: "Cette réunion a lieu pendant un cours : ta réponse au cours vaut pour elle. Réponds sur le cours." };
   const { statut } = lu.data;
   const avant = (await db.reunionReponse.findUnique({ where: { reunionId_userId: { reunionId: o.r.id, userId: user.id } }, select: { statut: true } }))?.statut ?? null;
   await db.$transaction([
@@ -90,21 +102,20 @@ export async function procurationReunion(input: { reunionId: string; mandataireI
   if (!lu.success) return { ok: false, erreur: "Choix non reconnu." };
   const o = await reunionOuverte(user, lu.data.reunionId);
   if ("erreur" in o) return { ok: false, erreur: o.erreur as string };
-  const moi = await db.reunionReponse.findUnique({ where: { reunionId_userId: { reunionId: o.r.id, userId: user.id } }, select: { statut: true, mandataireId: true } });
+  // Les réponses telles qu'elles valent : celles du cours priment quand la réunion y est placée.
+  const etat = await etatReponsesReunion(o.r.id);
+  const moi = etat.reponses.find((x) => x.userId === user.id) ?? null;
   const mandataireId = lu.data.mandataireId;
   if (!mandataireId) {
     if (moi?.mandataireId) {
-      await db.reunionReponse.update({ where: { reunionId_userId: { reunionId: o.r.id, userId: user.id } }, data: { mandataireId: null } });
+      await db.reunionReponse.updateMany({ where: { reunionId: o.r.id, userId: user.id }, data: { mandataireId: null } });
       await audit(user, "reunion.procuration_retiree", o.r.id, { titre: o.r.titre });
     }
     revalider(o.r.id);
     return { ok: true };
   }
   if (moi?.mandataireId === mandataireId) return { ok: true };
-  const [convoques, reponses] = await Promise.all([
-    db.reunionConvoque.findMany({ where: { reunionId: o.r.id }, select: { userId: true } }),
-    db.reunionReponse.findMany({ where: { reunionId: o.r.id }, select: { userId: true, statut: true, mandataireId: true } }),
-  ]);
+  const reponses = etat.reponses;
   const duMandataire = reponses.find((x) => x.userId === mandataireId);
   const raison = refusProcuration({
     permises: o.r.procurationsPermises,
@@ -112,13 +123,18 @@ export async function procurationReunion(input: { reunionId: string; mandataireI
     donneurId: user.id,
     statutDonneur: moi?.statut ?? null,
     mandataireId,
-    convoques: new Set(convoques.map((c) => c.userId)),
+    convoques: new Set(etat.convoques),
     dejaPortees: reponses.filter((x) => x.mandataireId === mandataireId && x.userId !== user.id && x.statut !== "PRESENT").length,
     mandataireADonne: Boolean(duMandataire?.mandataireId) && duMandataire?.statut !== "PRESENT",
     statutMandataire: duMandataire?.statut ?? null,
   });
   if (raison) return { ok: false, erreur: raison };
-  await db.reunionReponse.update({ where: { reunionId_userId: { reunionId: o.r.id, userId: user.id } }, data: { mandataireId } });
+  // La ligne de la réunion porte la procuration (et la réponse, si elle n'existait que sur le cours).
+  await db.reunionReponse.upsert({
+    where: { reunionId_userId: { reunionId: o.r.id, userId: user.id } },
+    create: { reunionId: o.r.id, userId: user.id, statut: moi?.statut ?? "ABSENT", mandataireId },
+    update: { mandataireId },
+  });
   await audit(user, "reunion.procuration_donnee", o.r.id, { titre: o.r.titre, mandataireId });
   await notifierProcuration(o.r.id, user, mandataireId);
   revalider(o.r.id);
@@ -143,7 +159,7 @@ async function reunionGeree(reunionId: unknown) {
   return { user, r };
 }
 
-/** **Modifier** le jour, l'heure, le lieu et les procurations. Un changement de jour ou d'heure reconvoque. */
+/** **Modifier** le jour, l'heure, le lieu et les procurations. Rien ne part : c'est le message qui prévient. */
 export async function modifierReunion(_prev: FormState, fd: FormData): Promise<FormState> {
   const g = await reunionGeree(champ(fd, "reunionId"));
   if (!("user" in g)) return g;
@@ -170,9 +186,8 @@ export async function modifierReunion(_prev: FormState, fd: FormData): Promise<F
     ...(x.procurationsPermises ? [] : [db.reunionReponse.updateMany({ where: { reunionId: g.r.id, mandataireId: { not: null } }, data: { mandataireId: null } })]),
   ]);
   await audit(g.user, "reunion.modifiee", g.r.id, { titre: g.r.titre, avant: { date: g.r.date, heureDebut: g.r.heureDebut, lieu: g.r.lieu }, apres: { date: x.jour, heureDebut: x.debut, lieu: x.lieu } });
-  if (deplacee && !g.r.annulee) await notifierConvocation(g.r.id, { deplacee: true, acteurId: g.user.id });
   revalider(g.r.id);
-  return { succes: deplacee ? "Réunion modifiée : les convoqués sont prévenus du nouveau créneau." : "Réunion modifiée." };
+  return { succes: deplacee ? "Réunion modifiée. Personne n'est prévenu : pour l'annoncer, corrige ou publie un message." : "Réunion modifiée." };
 }
 
 /** **Annuler** : les convoqués sont prévenus, avec le motif. */
@@ -230,8 +245,9 @@ export async function placerReunion(input: { reunionId: string; sessionId: strin
   });
   if (!s) return { erreur: "Ce cours n'existe plus." };
   if (s.annulee || ecritureFermee(s.period.statut) || seanceCommencee(s.date, s.heureDebut)) return { erreur: "Ce cours n'accepte plus de modification." };
-  const derniere = Math.max(1, ...s.parties.map((p) => p.bloc));
-  const bloc = Math.min(lu.data.bloc, derniere);
+  // Une partie de plus que les existantes est permise : « Ajouter une partie… » peut s'ouvrir sur une réunion.
+  const derniere = Math.max(0, ...s.parties.map((p) => p.bloc));
+  const bloc = Math.max(1, Math.min(lu.data.bloc, derniere + 1));
   await db.reunion.update({ where: { id: g.r.id }, data: { sessionId: s.id, bloc } });
   await audit(g.user, "reunion.placee", g.r.id, { titre: g.r.titre, sessionId: s.id, date: s.date, bloc });
   revalider(g.r.id);

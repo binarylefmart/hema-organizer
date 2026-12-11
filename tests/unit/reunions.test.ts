@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compteursReunion, lireReglagesBrouillon, lireReglagesReunion, mandatairesPossibles, refusProcuration, type EtatProcuration } from "@/lib/reunions-regles";
+import { compteursReunion, lireReglagesBrouillon, lireReglagesReunion, mandatairesPossibles, refusProcuration, reponsesEffectives, type EtatProcuration } from "@/lib/reunions-regles";
 import { entreesAjout, lireAjout } from "@/components/planning/parties-carte";
 import { empreinteReunion } from "@/lib/notifications/reunions";
 
@@ -120,6 +120,66 @@ describe("une réunion n'est pas une séance", () => {
     for (const f of ["src/lib/notifications/recap.ts", "src/lib/notifications/rappels.ts", "src/lib/notifications/seances.ts", "src/app/api/public/prochaines-seances/route.ts", "src/lib/seances.ts"]) {
       const code = readFileSync(join(process.cwd(), f), "utf8");
       expect(code, f).not.toMatch(/reunion/i);
+    }
+  });
+});
+
+describe("une réunion placée dans un cours suit ses réponses", () => {
+  it("la réponse au cours prime, la procuration reste celle de la réunion", () => {
+    const cours = new Map([
+      ["a", "PRESENT"],
+      ["b", "ABSENT"],
+    ]);
+    const r = reponsesEffectives(["a", "b", "c", "d"], [{ userId: "b", statut: "PRESENT", mandataireId: "a" }, { userId: "c", statut: "PEUT_ETRE", mandataireId: null }], cours);
+    expect(r).toEqual([
+      { userId: "a", statut: "PRESENT", mandataireId: null },
+      { userId: "b", statut: "ABSENT", mandataireId: "a" },
+      { userId: "c", statut: "PEUT_ETRE", mandataireId: null },
+    ]);
+  });
+  it("sans cours, rien ne change", () => {
+    expect(reponsesEffectives(["a"], [{ userId: "a", statut: "ABSENT", mandataireId: null }], null)).toEqual([{ userId: "a", statut: "ABSENT", mandataireId: null }]);
+  });
+  it("une voix confiée à quelqu'un qui ne vient pas ne représente personne", () => {
+    const c = compteursReunion(new Set(["a", "b"]), [
+      { userId: "a", statut: "ABSENT", mandataireId: null },
+      { userId: "b", statut: "ABSENT", mandataireId: "a" },
+    ]);
+    expect(c.representes).toBe(0);
+  });
+});
+
+describe("« Ajouter une partie… » est un menu", () => {
+  it("le même menu, avec sa propre tête", () => {
+    const e = entreesAjout(3, [], "s1", [], true);
+    expect(e[0].libelle).toBe("Ajouter une partie…");
+    expect(e.map((x) => x.valeur)).toContain("COURS");
+    expect(e.map((x) => x.valeur)).toContain("OPTION");
+  });
+});
+
+describe("la réunion se fait savoir par le message, jamais par une convocation", () => {
+  it("l'email du message porte la réunion et le bouton pour répondre", async () => {
+    const { emailMessageBureau } = await import("@/lib/notifications/bureau");
+    const { contenu } = emailMessageBureau({
+      prenom: "Bravo",
+      nomApp: "HEMA Organizer",
+      message: {
+        id: "m1",
+        titre: "Assemblée générale",
+        corps: "Ordre du jour…",
+        cible: "TOUS",
+        auteur: null,
+        documents: [],
+        reunion: { id: "r1", date: "2026-12-12", heureDebut: "14:00", heureFin: "17:00", lieu: "Salle des fêtes", annulee: false },
+      },
+    });
+    expect(contenu.paragraphes.join("\n")).toMatch(/Réunion : Samedi 12 décembre 2026 — 14h00 à 17h00 · Salle des fêtes/);
+    expect(contenu.boutons?.[0]).toMatchObject({ label: "Répondre à la réunion" });
+  });
+  it("aucun module n'envoie plus de convocation", () => {
+    for (const f of ["src/lib/notifications/reunions.ts", "src/actions/bureau.ts", "src/actions/reunions.ts"]) {
+      expect(readFileSync(join(process.cwd(), f), "utf8"), f).not.toMatch(/notifierConvocation/);
     }
   });
 });

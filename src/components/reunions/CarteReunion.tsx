@@ -21,11 +21,11 @@ import { Icone } from "@/components/ui/Icone";
  * Le mandataire se choisit dans une liste déroulante (jamais en puces) ; la liste ne propose que des
  * convoqués qui peuvent encore la porter, le serveur refait la même vérification.
  */
-export function CarteReunion({ r, lienFiche = true }: { r: ReunionCarte; lienFiche?: boolean }) {
+export function CarteReunion({ r, lienFiche = true, dansSeance = false }: { r: ReunionCarte; lienFiche?: boolean; dansSeance?: boolean }) {
   const [optimiste, setOptimiste] = useOptimistic<string | null, string>(r.monStatut, (_p, n) => n);
   const [enCours, demarrer] = useTransition();
   const [message, setMessage] = useState<{ type: "ok" | "erreur"; texte: string } | null>(null);
-  const verrouille = r.annulee || r.commencee || !r.convoque;
+  const verrouille = r.annulee || r.commencee || !r.convoque || r.suitLeCours;
 
   useEffect(() => {
     if (message?.type !== "ok") return;
@@ -43,7 +43,54 @@ export function CarteReunion({ r, lienFiche = true }: { r: ReunionCarte; lienFic
     });
   };
 
-  const proposeProcuration = r.procurationsPermises && r.convoque && !verrouille && (optimiste === "ABSENT" || optimiste === "PEUT_ETRE");
+  const proposeProcuration =
+    r.procurationsPermises && r.convoque && !r.annulee && !r.commencee && (optimiste === "ABSENT" || optimiste === "PEUT_ETRE");
+
+  /*
+   * **Dans la carte d'un cours** (la réunion y est placée) : pas de seconde date ni de seconds boutons —
+   * la réponse au cours vaut pour la réunion. Restent ce qui lui est propre : son titre, son heure, la
+   * procuration, ses chiffres sur les convoqués, et « Qui vient ? ».
+   */
+  if (dansSeance) {
+    return (
+      <section
+        id={`reunion-${r.id}`}
+        aria-label={`Réunion : ${r.titre}`}
+        className={`flex flex-col gap-3 rounded-xl border p-3 ${r.annulee ? "border-rouge/30" : "border-bordure"} bg-surface-douce/60`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-md bg-encre px-2 py-0.5 text-sm font-semibold text-encre-texte">{ETIQUETTE_REUNION}</span>
+          <span className="text-texte-secondaire">{formatHoraire(r.heureDebut, r.heureFin)}</span>
+          {r.annulee && <span className="rounded-md bg-rouge-doux px-2 py-0.5 text-sm font-semibold text-rouge">Annulée</span>}
+        </div>
+        <p className="font-semibold">{r.titre}</p>
+        {r.annulee ? (
+          <p className="text-texte-secondaire">Réunion annulée{r.motifAnnulation ? ` — ${r.motifAnnulation}` : ""}.</p>
+        ) : (
+          <>
+            {r.convoque && (
+              <p className="text-texte-secondaire">
+                {r.suitLeCours ? "Ta réponse au cours vaut pour la réunion." : "Tu es convoqué(e) : réponds sur la page de la réunion."}
+              </p>
+            )}
+            {r.suitLeCours && proposeProcuration && <Procuration r={r} />}
+            {r.procurationsRecues.length > 0 && (
+              <p className="rounded-xl bg-surface px-3 py-2">
+                Tu portes la voix de <strong>{r.procurationsRecues.join(", ")}</strong>.
+              </p>
+            )}
+            <Chiffres r={r} />
+          </>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <QuiVient r={r} />
+          <Link href={`/reunions/${r.id}`} className="inline-flex min-h-12 items-center gap-1 font-semibold text-lien underline decoration-bordure underline-offset-4">
+            {r.gestion ? "Gérer la réunion" : "La réunion"} <span aria-hidden>›</span>
+          </Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <article
@@ -78,7 +125,26 @@ export function CarteReunion({ r, lienFiche = true }: { r: ReunionCarte; lienFic
         <p className="rounded-xl bg-rouge-doux p-3">Réunion annulée{r.motifAnnulation ? ` — ${r.motifAnnulation}` : ""}.</p>
       ) : (
         <>
-          {r.convoque && (
+          {r.convoque && r.suitLeCours && (
+            <div className="flex flex-col gap-2">
+              <p className="rounded-xl bg-surface-douce px-3 py-2">
+                Cette réunion a lieu pendant le cours : <strong>ta réponse au cours vaut pour elle</strong>
+                {r.monStatut ? ` (${STATUT_LABELS[r.monStatut as AttendanceStatut] ?? r.monStatut})` : " (pas encore de réponse)"}.{" "}
+                {r.placement && (
+                  <Link href={`/seances?date=${r.placement.date}`} className="font-semibold text-lien underline">
+                    Répondre sur le cours ›
+                  </Link>
+                )}
+              </p>
+              {proposeProcuration && <Procuration r={r} />}
+              {r.procurationsRecues.length > 0 && (
+                <p className="rounded-xl bg-surface-douce px-3 py-2">
+                  Tu portes la voix de <strong>{r.procurationsRecues.join(", ")}</strong>.
+                </p>
+              )}
+            </div>
+          )}
+          {r.convoque && !r.suitLeCours && (
             <div className="flex flex-col gap-2">
               <div role="group" aria-label="Ma réponse" className="grid grid-cols-3 gap-2">
                 {ATTENDANCE_STATUTS.map((s) => {

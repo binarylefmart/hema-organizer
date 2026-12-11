@@ -43,7 +43,10 @@ export function CarteSeance({
   actions,
   selection,
   cible = false,
+  complement,
 }: {
+  /** Ce qui s'ajoute dans la carte avant son pied : les réunions du Bureau placées dans ce cours. */
+  complement?: ReactNode;
   seance: SeanceCarte;
   aujourdHui: string;
   /**
@@ -251,6 +254,8 @@ export function CarteSeance({
           </div>
         </>
       )}
+
+      {complement}
 
       {/* Actions secondaires : le partage est ouvert à tous (c'est le résumé public, sans aucun nom),
           mais il reste en retrait — répondre à l'appel, au-dessus, demeure la seule action qui compte. */}

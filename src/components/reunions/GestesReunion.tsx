@@ -18,7 +18,7 @@ export type CoursPlacable = { id: string; libelle: string; parties: number; meme
 /**
  * **Ce que le groupe Bureau peut faire d'une réunion**, sous sa carte : la placer dans un cours (ou
  * l'en retirer), la modifier, l'annuler ou la rétablir, l'effacer. Chaque geste qui défait demande
- * confirmation ; changer le jour ou l'heure reconvoque.
+ * confirmation. Seule l'annulation prévient les convoqués ; le reste se dit par un message.
  */
 export function GestesReunion({
   reunionId,
@@ -123,7 +123,7 @@ export function GestesReunion({
             <form onSubmit={modifier} className="mt-3 flex flex-col gap-4" noValidate key={version}>
               <input type="hidden" name="reunionId" value={reunionId} />
               <ChampsReunion lieux={lieux} initial={reglages} erreurs={etat.erreurs} prefixeId={`modifier-${reunionId}`} />
-              <p className="text-sm text-texte-secondaire">Changer le jour ou l&apos;heure prévient à nouveau les convoqués.</p>
+              <p className="text-sm text-texte-secondaire">Personne n&apos;est prévenu : pour l&apos;annoncer, corrige ou publie un message.</p>
               <Bouton type="submit" disabled={enCours}>
                 Enregistrer
               </Bouton>

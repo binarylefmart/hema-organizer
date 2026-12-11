@@ -8,7 +8,8 @@ import { CarteReunion } from "./CarteReunion";
  * qui annonce une liste vide.
  */
 export async function ListeReunions({ user, quand = "avenir", max }: { user: CurrentUser; quand?: "avenir" | "passe"; max?: number }) {
-  const toutes = quand === "passe" ? await reunionsPassees(user) : await reunionsAVenir(user);
+  // Une réunion placée dans un cours où l'on est invité se lit dans la carte du cours : pas de doublon.
+  const toutes = (quand === "passe" ? await reunionsPassees(user) : await reunionsAVenir(user)).filter((r) => !r.suitLeCours);
   const reunions = max ? toutes.slice(0, max) : toutes;
   if (reunions.length === 0) return null;
   return (

@@ -2,6 +2,19 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.95.1
+
+### Corrections
+
+- **reunions** : un désistement sur le cours vaut désistement à la réunion qui y est placée
+- **reunions** : plus de convocation — la publication du message fait foi
+- **reunions** : une réunion placée dans un cours suit ses réponses ; « Ajouter une partie… » en menu
+
+### Autres changements
+
+- réunions sans convocation, réponses suivies du cours
+- **etat** : v0.95.0 publiée
+
 ## 0.95.0
 
 ### Nouveautés

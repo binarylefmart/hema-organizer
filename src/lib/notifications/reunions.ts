@@ -7,6 +7,7 @@ import type { EmailContenu } from "@/lib/email/templates/layout";
 import { identite } from "@/lib/identite";
 import { aUnEmail } from "@/lib/membres";
 import { personnesDuClub } from "@/lib/permissions";
+import { etatReponsesReunion } from "@/lib/reunions";
 import { getDelaisDesistement } from "@/lib/settings";
 import { envoiPossible } from "./canaux";
 import { estDesistement, fenetreDesistement } from "./desistement";
@@ -16,7 +17,9 @@ import { destinataireRetenu, getPreferencesNotifications } from "./preferences";
 import { publierSurSalon, publierSurTelegram } from "./salon";
 
 /**
- * **Réunions du Bureau** : convocation, rappel la veille, annulation, procuration reçue, désistement.
+ * **Réunions du Bureau** : rappel la veille, annulation, procuration reçue, désistement. **Jamais de
+ * convocation** : c'est la publication du message qui prévient, et son email
+ * porte la réunion (`notifications/bureau.ts`).
  * Un seul type de notification (`reunion`), réglé par le club et par chacun comme les autres.
  *
  * Les garde-fous de tous les modules d'envoi, dans le même ordre : `envoiPossible` (matrice du club et
@@ -152,30 +155,9 @@ async function surLesSalons(r: ReunionLue, cleBase: string, embed: DiscordEmbed,
   return res;
 }
 
-/* ───────────────────────────── Convocation ───────────────────────────── */
+/* ───────────────────────────── Annonce sur les salons ───────────────────────────── */
 
-export function emailConvocation(args: { prenom: string; r: Pick<ReunionLue, "id" | "titre" | "description" | "date" | "heureDebut" | "heureFin" | "lieu" | "procurationsPermises">; deplacee: boolean; nomApp: string }): {
-  sujet: string;
-  contenu: EmailContenu;
-} {
-  const { r } = args;
-  return {
-    sujet: `${args.deplacee ? "📅 Réunion déplacée" : "📅 Convocation"} : ${r.titre} — ${formatDateLongue(r.date)}`,
-    contenu: {
-      titre: `Bonjour ${args.prenom},`,
-      paragraphes: [
-        args.deplacee ? `La réunion « ${r.titre} » change de date ou d'heure :` : `Tu es convoqué(e) à la réunion « ${r.titre} » :`,
-        lignesReunion(r).join("\n"),
-        ...(r.description.trim() ? [r.description.trim()] : []),
-        `Dis-nous si tu viens : Présent, Absent ou Peut-être.${r.procurationsPermises ? " Si tu ne viens pas, tu peux donner procuration à quelqu'un d'autre." : ""}`,
-      ],
-      boutons: [{ label: "Répondre", url: urlReunion(r.id) }],
-      piedDePage: [`Message envoyé par ${args.nomApp}.`, `Tu choisis les messages que tu reçois dans « Mon profil » : ${baseUrl()}/profil`],
-    },
-  };
-}
-
-export function embedReunion(r: Pick<ReunionLue, "id" | "titre" | "date" | "heureDebut" | "heureFin" | "lieu" | "motifAnnulation">, quoi: "convocation" | "annulation", nomClub: string): DiscordEmbed {
+export function embedReunion(r: Pick<ReunionLue, "id" | "titre" | "date" | "heureDebut" | "heureFin" | "lieu" | "motifAnnulation">, quoi: "annulation", nomClub: string): DiscordEmbed {
   return {
     title: quoi === "annulation" ? `❌ Réunion annulée : ${r.titre}` : `📅 ${r.titre}`,
     url: urlReunion(r.id),
@@ -188,33 +170,6 @@ export function embedReunion(r: Pick<ReunionLue, "id" | "titre" | "date" | "heur
     color: quoi === "annulation" ? COULEUR_ROUGE : COULEUR_BLEU,
     footer: { text: nomClub },
   };
-}
-
-/**
- * **Convoquer** : à la création de la réunion, et quand elle change de date ou d'heure (`deplacee`).
- * Tous les convoqués sauf la personne qui la crée, sur les canaux cochés à la création.
- */
-export async function notifierConvocation(reunionId: string, options: { deplacee?: boolean; acteurId?: string } = {}, now = new Date()): Promise<BilanReunion> {
-  const bilan: BilanReunion = { emails: 0, push: 0, discord: false, telegram: false };
-  try {
-    const r = await lire(reunionId);
-    if (!r || r.annulee) return bilan;
-    const sauf = options.acteurId ?? r.creeParId;
-    const gens = await convoquesJoignables(r.id, now, (id) => id !== sauf);
-    const club = await identite();
-    const base = `reunion_conv_${r.id}_${empreinteReunion(r)}`;
-    const envoi = await envoyerA(gens, {
-      cle: (canal, uid) => `${base}_${canal}_${uid}`,
-      email: (prenom) => emailConvocation({ prenom, r, deplacee: Boolean(options.deplacee), nomApp: club.nomCourt }),
-      push: { titre: `${options.deplacee ? "Réunion déplacée" : "Réunion"} — ${r.titre}`, corps: `${formatDateLongue(r.date)}, ${formatHoraire(r.heureDebut, r.heureFin)} · ${r.lieu}`, url: `/reunions/${r.id}`, tag: `reunion-${r.id}` },
-      canaux: { email: coche(r, "email"), push: coche(r, "push") },
-    });
-    const salons = await surLesSalons(r, base, embedReunion(r, "convocation", club.nomClub), now);
-    return { ...envoi, ...salons };
-  } catch (e) {
-    console.error("[notifications] convocation à une réunion : échec non bloquant", e);
-    return bilan;
-  }
 }
 
 /* ───────────────────────────── Rappel la veille ───────────────────────────── */
@@ -232,8 +187,15 @@ export async function rappelerReunionsDeDemain(now = new Date()): Promise<number
     for (const { id } of reunions) {
       const r = await lire(id);
       if (!r) continue;
-      const reponses = await db.reunionReponse.findMany({ where: { reunionId: r.id, statut: { in: ["PRESENT", "PEUT_ETRE"] } }, select: { userId: true, statut: true } });
-      const statutDe = new Map(reponses.map((x) => [x.userId, x.statut]));
+      // Les réponses telles qu'elles valent (celles du cours priment). Placée dans un cours, la réunion
+      // ne relance pas ses invités : le récap du cours leur part déjà.
+      const etat = await etatReponsesReunion(r.id);
+      const invitesDuCours = etat.periodId
+        ? new Set((await db.periodMember.findMany({ where: { periodId: etat.periodId }, select: { userId: true } })).map((m) => m.userId))
+        : new Set<string>();
+      const statutDe = new Map(
+        etat.reponses.filter((x) => (x.statut === "PRESENT" || x.statut === "PEUT_ETRE") && !invitesDuCours.has(x.userId)).map((x) => [x.userId, x.statut]),
+      );
       const gens = await convoquesJoignables(r.id, now, (uid) => statutDe.has(uid));
       const base = `reunion_rappel_${r.id}_${empreinteReunion(r)}`;
       const envoi = await envoyerA(gens, {
@@ -358,5 +320,23 @@ export async function signalerDesistementReunion(args: { reunionId: string; user
     });
   } catch (e) {
     console.error("[notifications] désistement de réunion : échec non bloquant", e);
+  }
+}
+
+/**
+ * **Un désistement sur un cours qui porte une réunion** : la réponse au cours vaut pour la réunion, donc
+ * le groupe Bureau en est prévenu comme d'un désistement à la réunion (les instructeurs, eux, le sont
+ * déjà par l'alerte du cours). Appelé par la réponse d'un membre pour lui-même. Ne lève jamais.
+ */
+export async function signalerDesistementsReunionsDuCours(args: { sessionId: string; user: { id: string; prenom: string; nom: string }; avant: string | null; apres: string }): Promise<void> {
+  try {
+    if (!estDesistement(args.avant, args.apres)) return;
+    const reunions = await db.reunion.findMany({
+      where: { sessionId: args.sessionId, annulee: false, convoques: { some: { userId: args.user.id } } },
+      select: { id: true },
+    });
+    for (const r of reunions) await signalerDesistementReunion({ reunionId: r.id, user: args.user, avant: args.avant, apres: args.apres });
+  } catch (e) {
+    console.error("[notifications] désistement d'une réunion placée dans un cours : échec non bloquant", e);
   }
 }

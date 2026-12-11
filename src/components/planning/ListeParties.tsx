@@ -8,7 +8,6 @@ import { placerReunion } from "@/actions/reunions";
 import { enParallele, nomElement, nomPartie, partiesNommees } from "@/lib/constants";
 import type { CasePlanning } from "@/lib/planning";
 import { Icone } from "@/components/ui/Icone";
-import { Bouton } from "@/components/ui/Bouton";
 import { ListeDeroulante } from "@/components/ui/ListeDeroulante";
 import { couleurNature } from "@/components/seances/programme-cours";
 import { EcuNature } from "@/components/seances/EcuNature";
@@ -301,11 +300,11 @@ function BoutonsElement({
  * reste l'entrée de tête, et choisir une ligne ajoute aussitôt. Le nom de l'élément ne se demande
  * pas : il se calcule. Le focus reste sur le déclencheur, qui ne se démonte pas.
  */
-function AjouterDansPartie({ sessionId, bloc }: { sessionId: string; bloc: number }) {
+function AjouterDansPartie({ sessionId, bloc, nouvelle = false }: { sessionId: string; bloc: number; nouvelle?: boolean }) {
   const { ateliersDisponibles, peutProgrammer, reunionsAPlacer } = useOptionsCase();
   const [enVol, start, erreur] = useActionPartie();
-  const id = `ajout-${sessionId}-${bloc}`;
-  const libelle = `Ajouter dans la partie ${bloc}`;
+  const id = nouvelle ? `ajout-partie-${sessionId}` : `ajout-${sessionId}-${bloc}`;
+  const libelle = nouvelle ? "Ajouter une partie" : `Ajouter dans la partie ${bloc}`;
   return (
     <div className="flex flex-col gap-1">
       <label id={`${id}-libelle`} htmlFor={id} className="sr-only">
@@ -316,7 +315,7 @@ function AjouterDansPartie({ sessionId, bloc }: { sessionId: string; bloc: numbe
         libelleId={`${id}-libelle`}
         libelle={libelle}
         valeur=""
-        entrees={entreesAjout(bloc, peutProgrammer ? ateliersDisponibles : [], sessionId, reunionsAPlacer ?? [])}
+        entrees={entreesAjout(bloc, peutProgrammer ? ateliersDisponibles : [], sessionId, reunionsAPlacer ?? [], nouvelle)}
         disabled={enVol}
         onChoisir={(v) => {
           const ajout = lireAjout(v);
@@ -341,29 +340,15 @@ function AjouterDansPartie({ sessionId, bloc }: { sessionId: string; bloc: numbe
 }
 
 /**
- * **Le pied de la carte en modification : « Ajouter une partie ».** Une partie de plus, qui naît avec
- * un cours vide — une partie n'existe que par ses éléments. On y ajoute ensuite ce qu'on veut avec son
- * menu. Pleine largeur sous 390 px : à 48 px de haut, le libellé se coupait sur un petit téléphone.
+ * **Le pied de la carte en modification : « Ajouter une partie… »**, un menu : on choisit ce qui ouvre
+ * la nouvelle partie.
  */
 function PiedCarte({ sessionId, bloc }: { sessionId: string; bloc: number }) {
-  const [enVol, start, erreur] = useActionPartie();
-  /* Pas d'icône « plus » dans le jeu du projet — c'est la croix, tournée d'un quart de tour : un seul
-     tracé à maintenir, et le signe reste celui que tout le monde lit « ajouter ». */
-  return (
-    <div className="flex flex-col gap-1">
-      <Bouton
-        variante="secondaire"
-        taille="petite"
-        className="w-full min-[390px]:w-auto min-[390px]:self-start"
-        disabled={enVol}
-        onClick={() => start(() => ajouterPartie({ sessionId, bloc, nature: "COURS" }))}
-      >
-        <Icone nom="croix" taille={18} className="rotate-45" />
-        Ajouter une partie
-      </Bouton>
-      <p className="text-base font-semibold text-rouge empty:hidden" aria-live="polite">
-        {erreur}
-      </p>
-    </div>
-  );
+  /*
+   * **« Ajouter une partie… » demande quoi y mettre** (elle posait d'office un
+   * cours, qu'il fallait retirer pour n'y placer qu'une réunion). C'est le même menu que celui d'une
+   * partie — échauffement, cours, option, ateliers et réunions en attente —, pour la partie suivante :
+   * une partie n'existe que par ses éléments, et c'est le premier choisi qui la fait naître.
+   */
+  return <AjouterDansPartie sessionId={sessionId} bloc={bloc} nouvelle />;
 }

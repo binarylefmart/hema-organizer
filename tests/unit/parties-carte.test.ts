@@ -94,7 +94,9 @@ describe("l'écran", () => {
 
   it("appelle les gestes du contrat : ajout par partie, changement de partie, retrait — jamais de changement de nature", () => {
     expect(code).toContain("ajouterPartie({ sessionId, bloc, ...ajout })");
-    expect(code).toContain('ajouterPartie({ sessionId, bloc, nature: "COURS" })');
+    // « Ajouter une partie… » est le menu d'ajout : il ne pose plus d'office un cours.
+    expect(code).not.toContain('ajouterPartie({ sessionId, bloc, nature: "COURS" })');
+    expect(code).toContain("<AjouterDansPartie sessionId={sessionId} bloc={bloc} nouvelle />");
     expect(code).not.toContain("changerNaturePartie");
     // Les flèches déplacent d'une place dans l'ordre de lecture (`pasVoisins`), partie comprise.
     expect(code).toContain("deplacerElement({ partieId: partie.id, versBloc: pas.versBloc, avantId: pas.avantId })");

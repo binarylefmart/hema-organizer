@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { AttendanceStatut } from "@/lib/constants";
 import { formatDateCourte, formatHoraire, lienCarte } from "@/lib/dates";
 import {
@@ -296,7 +297,10 @@ export function FichesProchains({
   seances,
   partEffectifMin,
   personnel = false,
+  complements = {},
 }: {
+  /** Ce qui s'ajoute à une fiche, par séance : les réunions du Bureau placées dans ce cours. */
+  complements?: Record<string, ReactNode>;
   seances: SeanceCarte[];
   /**
    * La part minimale d'effectif du club (`Identite.partEffectifMin`), en % des invités : le palier de
@@ -321,14 +325,14 @@ export function FichesProchains({
           programme ont enfin la place d'écrire un nom d'instructeur en entier. */}
       <ul className="flex flex-col gap-3">
         {seances.map((s) => (
-          <FicheSeance key={s.id} seance={s} partEffectifMin={partEffectifMin} personnel={personnel} />
+          <FicheSeance key={s.id} seance={s} partEffectifMin={partEffectifMin} personnel={personnel} complement={complements[s.id]} />
         ))}
       </ul>
     </section>
   );
 }
 
-function FicheSeance({ seance: s, partEffectifMin, personnel }: { seance: SeanceCarte; partEffectifMin: number; personnel: boolean }) {
+function FicheSeance({ seance: s, partEffectifMin, personnel, complement }: { seance: SeanceCarte; partEffectifMin: number; personnel: boolean; complement?: ReactNode }) {
   const c = s.compteurs;
   const attendus = effectifAttendu(c);
   const palier = palierEffectif(c, partEffectifMin);
@@ -481,6 +485,7 @@ function FicheSeance({ seance: s, partEffectifMin, personnel }: { seance: Seance
           <ChiffresDuCours seance={s} attendus={attendus} partEffectifMin={partEffectifMin} personnel={personnel} />
         </>
       )}
+      {complement}
     </li>
   );
 }

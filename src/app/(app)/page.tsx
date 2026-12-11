@@ -11,6 +11,8 @@ import { BlocProgression } from "@/components/accueil/Blasons";
 import { FournisseurVue, VueSeule } from "@/components/accueil/VueAccueil";
 import { FichesProchains } from "@/components/accueil/FichesProchains";
 import { ListeReunions } from "@/components/reunions/ListeReunions";
+import { CarteReunion } from "@/components/reunions/CarteReunion";
+import { reunionsDesSeances } from "@/lib/reunions";
 import { Suspense } from "react";
 import { Frise, type CoursFrise } from "@/components/accueil/Frise";
 import { VignetteProchainCours } from "@/components/accueil/VignetteProchainCours";
@@ -333,7 +335,17 @@ export default async function PageAccueil({ searchParams }: Props) {
                 </VueSeule>
                 {cr.prochaines.length > 0 && (
                   <VueSeule vue="personnel">
-                    <FichesProchains seances={cr.prochaines} partEffectifMin={partEffectifMin} personnel />
+                    <FichesProchains
+                      seances={cr.prochaines}
+                      partEffectifMin={partEffectifMin}
+                      personnel
+                      complements={Object.fromEntries(
+                        [...(await reunionsDesSeances(user, cr.prochaines.map((s) => s.id)))].map(([id, rs]) => [
+                          id,
+                          rs.map((r) => <CarteReunion key={r.id} r={r} dansSeance />),
+                        ]),
+                      )}
+                    />
                   </VueSeule>
                 )}
                 {/* Les blasons restent dans la colonne large : en demi-largeur ils se rognaient. */}

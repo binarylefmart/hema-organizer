@@ -49,7 +49,6 @@ import {
 import { db } from "@/lib/db";
 import { caseCochee, champ, type FormState } from "@/lib/form";
 import { notifierReponseBureau, relancerConfirmations, type BilanMessage } from "@/lib/notifications/bureau";
-import { notifierConvocation } from "@/lib/notifications/reunions";
 import { creerReunion } from "@/lib/reunions";
 import { CHAMPS_REUNION, lireReglagesReunion, type ReglagesReunion } from "@/lib/reunions-regles";
 
@@ -222,10 +221,10 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
       await effacerFichiersOrphelins(repris.documents.map((d) => d.fichier));
     }
     await audit(user, "reunion.creee", reunionId, { titre: lu.data.titre, date: reglages.jour, heureDebut: reglages.debut, lieu: reglages.lieu, convoques: destinataires.length, sansMessage: true });
-    const bilan = await notifierConvocation(reunionId, { acteurId: user.id });
+    // Sans message, rien ne part : c'est la publication d'un message qui prévient, jamais la réunion.
     revalidatePath("/bureau");
     revalidatePath("/", "layout");
-    return { succes: `Réunion créée : ${destinataires.length} convoqué${destinataires.length > 1 ? "s" : ""}.${bilanEnMots(bilan.emails || bilan.push || bilan.discord || bilan.telegram ? bilan : null)}` };
+    return { succes: `Réunion créée : ${destinataires.length} convoqué${destinataires.length > 1 ? "s" : ""}. Aucune notification envoyée.` };
   }
 
   // **Le garde-fou d'espace** : la limite des documents (Espace admin → Bureau) et la place libre du disque.
@@ -292,9 +291,12 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
     ...(repris ? { brouillonRepris: true, documentsRetires: retires.map((d) => d.nom) } : {}),
   };
   revalidatePath("/bureau");
-  /** La réunion du message (envoyé ou programmé) : créée maintenant, convoquée maintenant. */
+  /**
+   * La réunion du message (envoyé ou programmé) : créée maintenant, **sans notification à elle** —
+   * c'est la publication du message qui prévient, et son email porte la réunion.
+   */
   const reunionCreee = async () => {
-    if (!reglages) return null;
+    if (!reglages) return;
     const reunionId = await creerReunion({
       titre: lu.data.titre,
       description: lu.data.corps,
@@ -306,7 +308,6 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
       creeParId: user.id,
     });
     await audit(user, "reunion.creee", reunionId, { titre: lu.data.titre, date: reglages.jour, heureDebut: reglages.debut, lieu: reglages.lieu, convoques: destinataires.length, messageId: message.id });
-    return notifierConvocation(reunionId, { acteurId: user.id });
   };
   if (mode === "brouillon") {
     await audit(user, "bureau.brouillon_enregistre", message.id, trace);
@@ -326,9 +327,9 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
     });
     const libelle = formatHorodatage(programmeLe as Date).replace(/:\d{2}$/, "");
     if (reglages) {
-      const bilan = await reunionCreee();
+      await reunionCreee();
       revalidatePath("/", "layout");
-      return { succes: `Réunion créée et convoquée maintenant ; le message partira le ${libelle}.${bilanEnMots(bilan)}` };
+      return { succes: `Réunion créée ; le message partira le ${libelle}, et c'est lui qui préviendra.` };
     }
     return {
       succes:
@@ -337,13 +338,14 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
           : `Envoi programmé le ${libelle} : il est dans l'onglet « Programmés ».`,
     };
   }
-  const r = await publierMessage(message.id, user, now, { notifier: !reglages });
+  // La réunion d'abord : la notification du message la mentionne (jour, heure, lieu, lien pour répondre).
+  await reunionCreee();
+  const r = await publierMessage(message.id, user, now);
   if (!r) return { erreur: "Personne à qui envoyer ce message : il reste en brouillon." };
   if (reglages) {
-    const bilan = await reunionCreee();
     await audit(user, "bureau.message_envoye", message.id, { ...trace, destinataires: r.destinataires, avecReunion: true });
     revalidatePath("/", "layout");
-    return { succes: `Message envoyé et réunion créée : ${r.destinataires} convoqué${r.destinataires > 1 ? "s" : ""}.${bilanEnMots(bilan)}` };
+    return { succes: `Message envoyé et réunion créée : ${r.destinataires} convoqué${r.destinataires > 1 ? "s" : ""}.${bilanEnMots(r.bilan)}` };
   }
   await audit(user, "bureau.message_envoye", message.id, { ...trace, destinataires: r.destinataires });
   revalidatePath("/", "layout");
@@ -489,8 +491,8 @@ export async function modifierMessageBureau(_prev: FormState, fd: FormData): Pro
 
 /**
  * **Ajouter une réunion à un message déjà publié** (sa page, en mode modification) : ses convoqués sont
- * les destinataires du message, figés à sa publication ; la convocation part sur les canaux cochés à
- * l'envoi du message. Un message ne convoque qu'une réunion.
+ * les destinataires du message, figés à sa publication. **Rien ne part** : le message publié fait foi.
+ * Un message ne convoque qu'une réunion.
  */
 export async function ajouterReunionAuMessage(_prev: FormState, fd: FormData): Promise<FormState> {
   const g = await messageGere(champ(fd, "messageId"));
@@ -520,11 +522,11 @@ export async function ajouterReunionAuMessage(_prev: FormState, fd: FormData): P
     creeParId: g.user.id,
   });
   await audit(g.user, "reunion.creee", reunionId, { titre: m.titre, date: r.reglages.jour, heureDebut: r.reglages.debut, lieu: r.reglages.lieu, convoques: convoques.length, messageId: g.m.id, apresPublication: true });
-  const bilan = await notifierConvocation(reunionId, { acteurId: g.user.id });
+  // Aucune notification : le message publié fait foi.
   revalidatePath("/bureau");
   revalidatePath(`/bureau/message/${g.m.id}`);
   revalidatePath("/", "layout");
-  return { succes: `Réunion ajoutée : ${convoques.length} convoqué${convoques.length > 1 ? "s" : ""}.${bilanEnMots(bilan.emails || bilan.push || bilan.discord || bilan.telegram ? bilan : null)}` };
+  return { succes: `Réunion ajoutée : ${convoques.length} convoqué${convoques.length > 1 ? "s" : ""}. Aucune notification envoyée : le message publié fait foi.` };
 }
 
 /** Épingler en tête de page (jamais archivé tant qu'il l'est), ou désépingler. */

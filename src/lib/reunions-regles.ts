@@ -136,12 +136,14 @@ export function compteursReunion(convoques: ReadonlySet<string>, reponses: reado
   let absents = 0;
   let peutEtre = 0;
   let representes = 0;
+  const statutDe = new Map(reponses.map((r) => [r.userId, r.statut]));
   for (const r of reponses) {
     if (!convoques.has(r.userId)) continue;
     if (r.statut === "PRESENT") presents++;
     else if (r.statut === "ABSENT") absents++;
     else if (r.statut === "PEUT_ETRE") peutEtre++;
-    if (r.statut !== "PRESENT" && r.mandataireId && convoques.has(r.mandataireId)) representes++;
+    // Une voix confiée à quelqu'un qui ne vient pas ne représente personne.
+    if (r.statut !== "PRESENT" && r.mandataireId && convoques.has(r.mandataireId) && statutDe.get(r.mandataireId) !== "ABSENT") representes++;
   }
   const total = convoques.size;
   return {
@@ -202,4 +204,25 @@ export function lireReglagesReunion(fd: FormData): { reglages: ReglagesReunion }
     erreurs[cle] ??= issue.message;
   }
   return { erreurs };
+}
+
+/**
+ * **Les réponses d'une réunion placée dans un cours** (fonction pure) : la réponse au cours vaut pour la
+ * réunion. Pour chaque convoqué, sa réponse au cours (s'il en a une) prime sur celle donnée à la
+ * réunion ; la procuration, elle, reste celle de la réunion.
+ */
+export function reponsesEffectives(
+  convoques: readonly string[],
+  reponses: readonly ReponseReunion[],
+  presencesCours: ReadonlyMap<string, string> | null,
+): ReponseReunion[] {
+  const parId = new Map(reponses.map((r) => [r.userId, r]));
+  const sortie: ReponseReunion[] = [];
+  for (const userId of convoques) {
+    const r = parId.get(userId);
+    const statut = presencesCours?.get(userId) ?? r?.statut;
+    if (!statut) continue;
+    sortie.push({ userId, statut, mandataireId: r?.mandataireId ?? null });
+  }
+  return sortie;
 }

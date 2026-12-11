@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { AccesRefuse, assertPermission, getCurrentUser } from "@/lib/auth/current-user";
+import { signalerDesistementsReunionsDuCours } from "@/lib/notifications/reunions";
 import { touchSession } from "@/lib/auth/session";
 import { toucherElevation } from "@/lib/auth/elevation";
 import { audit } from "@/lib/audit";
@@ -78,6 +79,8 @@ export async function indiquerPresence(input: { sessionId: string; statut: strin
    * membre qui répond pour lui-même — l'appelle : une correction du bureau n'annonce rien.
    */
   await signalerDesistementTardif({ sessionId, userId: user.id, avant, apres: statut });
+  // Une réunion du Bureau placée dans ce cours suit sa réponse : son désistement va aussi au groupe Bureau.
+  await signalerDesistementsReunionsDuCours({ sessionId, user, avant, apres: statut });
   await touchSession();
   revalidatePath("/seances");
   revalidatePath("/");

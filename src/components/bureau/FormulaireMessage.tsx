@@ -224,8 +224,8 @@ export function FormulaireMessage({
       return;
     }
     const gens = `${nombre} personne${nombre > 1 ? "s" : ""}`;
-    if (mode === "reunion_seule" && !window.confirm(`Créer la réunion et convoquer ${gens}, sans publier le message ?`)) return;
-    if (mode === "publier" && !window.confirm(avecReunion ? `Envoyer ce message et convoquer ${gens} à la réunion ?` : `Envoyer ce message à ${gens} ?`)) return;
+    if (mode === "reunion_seule" && !window.confirm(`Créer la réunion pour ${gens}, sans publier le message ? Personne ne sera prévenu.`)) return;
+    if (mode === "publier" && !window.confirm(avecReunion ? `Envoyer ce message à ${gens} et créer la réunion ?` : `Envoyer ce message à ${gens} ?`)) return;
     if (
       mode === "programmer" &&
       !window.confirm(`Programmer ce message pour ${nombre} personne${nombre > 1 ? "s" : ""} (le compte sera refait au moment de l'envoi) ?`)
@@ -618,7 +618,7 @@ export function FormulaireMessage({
               {brouillon ? "Mettre à jour le brouillon" : "Enregistrer en brouillon"}
             </Bouton>
           </div>
-          {programmer && <p className="text-sm text-texte-secondaire">La réunion est créée et convoquée tout de suite ; le message partira à la date choisie.</p>}
+          {programmer && <p className="text-sm text-texte-secondaire">La réunion est créée tout de suite ; le message partira à la date choisie, et c&apos;est lui qui préviendra.</p>}
         </>
       ) : (
       <div className="flex flex-wrap gap-3">

@@ -326,7 +326,7 @@ export const DESCRIPTIONS: Record<TypeNotification, DescriptionNotification> = {
   },
   reunion: {
     titre: "Réunions du Bureau",
-    quand: "Aux convoqués d'une réunion du Bureau (assemblée générale, réunion de bureau…) : la convocation à sa création, un rappel la veille à qui vient ou hésite, et l'annulation ; à qui reçoit une procuration ; et au bureau, quand un convoqué se désiste dans le délai réglé pour les cours. Sur les salons Discord et Telegram seulement pour une réunion ouverte à tout le club, et sans aucun nom.",
+    quand: "Aux convoqués d'une réunion du Bureau (assemblée générale, réunion de bureau…) : un rappel la veille à qui vient ou hésite, et l'annulation ; à qui reçoit une procuration ; et au bureau, quand un convoqué se désiste dans le délai réglé pour les cours. Jamais de convocation : c'est le message du Bureau qui l'annonce. Sur les salons Discord et Telegram, seulement l'annulation d'une réunion ouverte à tout le club, sans aucun nom.",
   },
   periode_suivante: {
     titre: "Période suivante à créer",

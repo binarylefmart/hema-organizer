@@ -18,6 +18,8 @@ import { GestesSeance } from "@/components/seances/GestesSeance";
 import { modeEditionDemande } from "@/components/planning/mode-edition";
 import { CarteSeance } from "@/components/seances/CarteSeance";
 import { ListeReunions } from "@/components/reunions/ListeReunions";
+import { CarteReunion } from "@/components/reunions/CarteReunion";
+import { reunionsDesSeances } from "@/lib/reunions";
 import { CaseSeance, SelectionSeances, SiSelection } from "@/components/seances/SelectionSeances";
 import type { SeanceLot } from "@/components/seances/ReponseLot";
 import type { LigneSeance } from "@/components/seances/selection-seances";
@@ -290,7 +292,10 @@ async function Liste({
   equipe,
   peutSupprimer,
   lien,
+  user,
 }: {
+  /** Pour lire les réunions du Bureau placées dans ces cours (elles se lisent dans leur carte). */
+  user: CurrentUser;
   contenu: Promise<Contenu>;
   periodes: Promise<PeriodeOption[]>;
   vue: Vue;
@@ -378,6 +383,7 @@ async function Liste({
           peutSupprimer={peutSupprimer}
           cibleId={cibleId}
           equipe={equipe}
+          user={user}
           actifInitial={enEdition}
           lienTerminer={enEdition ? lien({ modifier: "" }) : undefined}
           lienNouvelle={equipe ? lienNouvelleSeance(choisie?.id ?? seances[0]?.periodId) : undefined}
@@ -422,7 +428,9 @@ async function SelectionCartes({
   actifInitial,
   lienTerminer,
   lienNouvelle,
+  user,
 }: {
+  user: CurrentUser;
   seances: SeanceCarte[];
   periodes: Promise<PeriodeOption[]>;
   vue: Vue;
@@ -434,7 +442,7 @@ async function SelectionCartes({
   lienTerminer?: string;
   lienNouvelle?: string;
 }) {
-  const [liste, lieux] = await Promise.all([periodes, getLieux()]);
+  const [liste, lieux, reunions] = await Promise.all([periodes, getLieux(), reunionsDesSeances(user, seances.map((x) => x.id))]);
   const close = new Set(liste.filter((p) => ecritureFermee(p.statut)).map((p) => p.id));
   // Les périodes où l'on peut répondre : actives (le serveur refuserait toute autre réponse).
   const actives = new Set(liste.filter((p) => p.statut === "ACTIVE").map((p) => p.id));
@@ -485,6 +493,7 @@ async function SelectionCartes({
           aujourdHui={vue.aujourdHui}
           partEffectifMin={partEffectifMin}
           cible={x.id === cibleId}
+          complement={reunions.get(x.id)?.map((r) => <CarteReunion key={r.id} r={r} dansSeance />)}
           selection={lignes[i] ? <CaseSeance id={x.id} jour={lignes[i].jour} /> : undefined}
           actions={
             equipe ? (
@@ -674,6 +683,7 @@ export default async function PageSeances({ searchParams }: Props) {
                 equipe={equipe}
                 peutSupprimer={can(user, "periods.manage") && user.sessionForte}
                 lien={lien}
+                user={user}
               />
             </Suspense>
             </div>

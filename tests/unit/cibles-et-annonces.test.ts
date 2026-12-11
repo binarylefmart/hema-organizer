@@ -193,11 +193,11 @@ describe("ce que la sélection annonce est dit, y compris la première fois", ()
   it("les erreurs de l'ajout d'une partie sont annoncées, comme celle d'une ligne", () => {
     const code = source(PARTIES);
     /*
-     * **Trois** messages d'erreur dans le fichier, donc trois régions vivantes : celui de la ligne
-     * d'un élément, celui du menu « Ajouter dans la partie N… » et celui du bouton « Ajouter une
-     * partie » (parties et éléments).
+     * **Deux** messages d'erreur dans le fichier, donc deux régions vivantes : celui de la ligne d'un
+     * élément, et celui du menu d'ajout — qui sert aussi « Ajouter une partie… » désormais
+     * (le bouton qui posait d'office un cours est devenu ce menu).
      */
-    expect(code.match(/font-semibold text-rouge empty:hidden" aria-live="polite"/g) ?? []).toHaveLength(3);
+    expect(code.match(/font-semibold text-rouge empty:hidden" aria-live="polite"/g) ?? []).toHaveLength(2);
     // L'ancien rendu conditionnel, qui créait le paragraphe en même temps que son texte.
     expect(code).not.toMatch(/\{erreur && <p/);
   });
@@ -237,7 +237,7 @@ describe("le focus ne tombe pas dans le vide quand une barre ou un formulaire di
     expect(code).not.toMatch(/rendreLeFocus/);
     // Un choix ou un clic déclenche l'action, il n'ouvre rien — donc rien ne se démonte sous le
     // doigt. La nature et la partie voyagent avec l'appel.
-    expect(code).toMatch(/onClick=\{\(\) => start\(\(\) => ajouterPartie\(\{ sessionId, bloc, nature: "COURS" \}\)\)\}/);
+    expect(code).toContain("<AjouterDansPartie sessionId={sessionId} bloc={bloc} nouvelle />");
     expect(code).toContain("start(() => ajouterPartie({ sessionId, bloc, ...ajout }))");
   });
 });
