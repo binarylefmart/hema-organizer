@@ -9,6 +9,7 @@ import {
   lireAbsenceJours,
   lireCanaux,
   lireCategorie,
+  LIBELLES_CATEGORIE,
   NOM_FICHIER_DOCUMENT,
   phraseCible,
   type CanalBureau,
@@ -37,7 +38,7 @@ import { audit } from "./audit";
 import { db } from "./db";
 import { can, personnesDuClub } from "./permissions";
 import { CLES, getSetting, setSetting } from "./settings";
-import { ErreurKdrive, getConfigKdrive, kdriveActif, telecharger, televerser } from "./kdrive";
+import { deplacer, dossierDuChemin, ErreurKdrive, getConfigKdrive, kdriveActif, telecharger, televerser } from "./kdrive";
 import { CACHE_KDRIVE_JOURS, cheminDocuments, REPRISE_KDRIVE_MINUTES } from "./kdrive-regles";
 
 /**
@@ -404,41 +405,68 @@ export async function lireDocumentBureau(doc: { fichier: string; kdriveId: numbe
 }
 
 /**
- * **Ranger sur le kDrive** les documents qui n'y sont pas encore (le Bureau a choisi le kDrive) : ceux
- * d'un message qu'on vient d'envoyer, ou — toutes les quinze minutes — les envois en échec et les
- * documents d'avant le choix du kDrive. Un essai par document et par quart d'heure au plus.
- * Ne lève jamais ; rend le nombre de documents rangés.
+ * **Synchroniser le kDrive avec l'application** (le Bureau a choisi le kDrive) : tout document d'un
+ * message publié y est rangé — à l'envoi, puis toutes les quinze minutes pour les envois en échec et
+ * les documents d'avant le choix du kDrive —, et **déplacé** quand son rangement change (le message
+ * reçoit sa période, son titre ou sa catégorie est corrigé). Rangement : catégorie / année / période / message.
+ *
+ * **Les suppressions ne se synchronisent pas**, dans aucun sens : effacer dans l'application ne touche
+ * pas au kDrive (c'est l'archive du club), et un fichier effacé sur le kDrive n'est pas renvoyé. Un
+ * essai par document et par quart d'heure au plus. Ne lève jamais ; rend le nombre de documents rangés
+ * ou déplacés.
  */
 export async function synchroniserKdrive(options: { messageId?: string; max?: number } = {}, now = new Date()): Promise<number> {
   try {
     const config = await kdriveActif();
     if (!config) return 0;
+    const reprise = { OR: [{ kdriveEssaiLe: null }, { kdriveEssaiLe: { lt: new Date(now.getTime() - REPRISE_KDRIVE_MINUTES * 60_000) } }] };
     const docs = await db.documentBureau.findMany({
-      where: {
-        kdriveId: null,
-        ...(options.messageId
-          ? { messageId: options.messageId }
-          : { OR: [{ kdriveEssaiLe: null }, { kdriveEssaiLe: { lt: new Date(now.getTime() - REPRISE_KDRIVE_MINUTES * 60_000) } }] }),
+      // Les documents des messages publiés (un brouillon n'est pas encore une pièce du club).
+      where: { message: { statut: "PUBLIE" }, ...(options.messageId ? { messageId: options.messageId } : reprise) },
+      select: {
+        id: true,
+        nom: true,
+        fichier: true,
+        kdriveId: true,
+        kdriveChemin: true,
+        message: { select: { titre: true, publieLe: true, createdAt: true, documentsSeuls: true, categorie: true, periode: { select: { nom: true, dateDebut: true } } } },
       },
-      select: { id: true, nom: true, fichier: true, message: { select: { titre: true, publieLe: true, createdAt: true, documentsSeuls: true } } },
       orderBy: { createdAt: "asc" },
-      take: options.max ?? 20,
+      take: options.messageId ? 50 : 2000,
     });
-    let ranges = 0;
+    const max = options.max ?? 20;
+    const memo = new Map<string, number>();
+    let faits = 0;
     for (const d of docs) {
-      const octets = await lireDocument(d.fichier);
-      if (!octets) continue;
+      if (faits >= max) break;
+      const m = d.message;
+      const chemin = cheminDocuments({
+        titre: m.titre,
+        jour: todayIso(m.publieLe ?? m.createdAt),
+        documentsSeuls: m.documentsSeuls,
+        periode: m.periode,
+        categorie: LIBELLES_CATEGORIE[lireCategorie(m.categorie)],
+      });
+      if (d.kdriveId !== null && d.kdriveChemin === chemin) continue;
       try {
-        const chemin = cheminDocuments({ titre: d.message.titre, jour: todayIso(d.message.publieLe ?? d.message.createdAt), documentsSeuls: d.message.documentsSeuls });
-        const kdriveId = await televerser(config, chemin, d.nom, new Uint8Array(octets));
-        await db.documentBureau.update({ where: { id: d.id }, data: { kdriveId, kdriveEssaiLe: now } });
-        ranges++;
+        if (d.kdriveId === null) {
+          const octets = await lireDocument(d.fichier);
+          if (!octets) continue;
+          const kdriveId = await televerser(config, chemin, d.nom, new Uint8Array(octets));
+          await db.documentBureau.update({ where: { id: d.id }, data: { kdriveId, kdriveChemin: chemin, kdriveEssaiLe: now } });
+        } else {
+          await deplacer(config, d.kdriveId, await dossierDuChemin(config, chemin, memo));
+          await db.documentBureau.update({ where: { id: d.id }, data: { kdriveChemin: chemin, kdriveEssaiLe: now } });
+        }
+        faits++;
       } catch (e) {
-        console.error("[bureau] envoi au kDrive en échec, repris plus tard", d.id, e instanceof ErreurKdrive ? e.message : "");
-        await db.documentBureau.update({ where: { id: d.id }, data: { kdriveEssaiLe: now } }).catch(() => undefined);
+        // Effacé sur le kDrive : on n'y renvoie rien (les suppressions ne se synchronisent pas).
+        const efface = e instanceof ErreurKdrive && e.statut === 404 && d.kdriveId !== null;
+        console.error("[bureau] synchronisation d'un document avec le kDrive", d.id, efface ? "effacé sur le kDrive : laissé tel quel" : e instanceof ErreurKdrive ? e.message : "");
+        await db.documentBureau.update({ where: { id: d.id }, data: { kdriveEssaiLe: now, ...(efface ? { kdriveChemin: chemin } : {}) } }).catch(() => undefined);
       }
     }
-    return ranges;
+    return faits;
   } catch (e) {
     console.error("[bureau] synchronisation du kDrive : échec non bloquant", e);
     return 0;

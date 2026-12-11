@@ -36,9 +36,18 @@ describe("rien n'est jamais effacé du kDrive", () => {
 });
 
 describe("où se rangent les documents", () => {
-  it("par année puis par message, avec un nom sûr", () => {
-    expect(cheminDocuments({ titre: "AG 2026 : compte rendu / annexes", jour: "2026-12-12", documentsSeuls: false })).toBe("2026/2026-12-12 AG 2026 - compte rendu - annexes");
-    expect(cheminDocuments({ titre: "x", jour: "2027-01-03", documentsSeuls: true })).toBe("2027/Documents déposés");
+  it("par catégorie, puis année, période et message, avec un nom sûr", () => {
+    const t4 = { nom: "T4 2026", dateDebut: "2026-10-01" };
+    expect(cheminDocuments({ titre: "AG 2026 : compte rendu / annexes", jour: "2026-12-12", documentsSeuls: false, periode: t4, categorie: "Assemblée générale" })).toBe(
+      "Assemblée générale/2026/T4 2026/2026-12-12 AG 2026 - compte rendu - annexes",
+    );
+    expect(cheminDocuments({ titre: "x", jour: "2027-01-03", documentsSeuls: true, periode: t4, categorie: "Vie du club" })).toBe("Vie du club/2026/T4 2026/Documents déposés");
+  });
+  it("l'année est celle du début de la période ; hors période, celle de l'envoi", () => {
+    expect(cheminDocuments({ titre: "Vœux", jour: "2027-01-05", documentsSeuls: false, periode: { nom: "Saison 2026-2027", dateDebut: "2026-09-01" }, categorie: "Vie du club" })).toBe(
+      "Vie du club/2026/Saison 2026-2027/2027-01-05 Vœux",
+    );
+    expect(cheminDocuments({ titre: "Été", jour: "2026-08-02", documentsSeuls: false, periode: null, categorie: "Stages et événements" })).toBe("Stages et événements/2026/Hors période/2026-08-02 Été");
   });
   it("un nom vide ou piégé reste un nom", () => {
     expect(nomDossierSur("  ..  ")).toBe("Sans titre");

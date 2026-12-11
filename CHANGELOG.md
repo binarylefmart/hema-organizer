@@ -2,6 +2,17 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.96.1
+
+### Nouveautés
+
+- **bureau** : kDrive rangé par catégorie, puis année, période et message
+- **bureau** : kDrive synchronisé, rangé par année, période puis message
+
+### Corrections
+
+- **bureau** : le champ du jeton kDrive dit à quoi il sert
+
 ## 0.96.0
 
 ### Nouveautés

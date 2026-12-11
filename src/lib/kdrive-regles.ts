@@ -53,11 +53,24 @@ export function nomDossierSur(texte: string, max = 80): string {
   return propre || "Sans titre";
 }
 
+/** Le dossier des messages envoyés hors de toute période. */
+export const HORS_PERIODE = "Hors période";
+
 /**
- * Où ranger les documents d'un message sur le kDrive, sous le dossier choisi : l'année, puis
- * « AAAA-MM-JJ Titre du message » (les documents déposés sans message : « Documents déposés »).
+ * Où ranger les documents d'un message sur le kDrive, sous le dossier choisi : **la catégorie, puis
+ * l'année, puis la période, puis le message** (« AAAA-MM-JJ Titre ») — les documents déposés sans
+ * message vont dans « Documents déposés » de leur période. L'année d'une période est celle de son début
+ * (la règle des archives) ; hors période, celle de l'envoi. `categorie` est son libellé (« Comptes et
+ * cotisations »).
  */
-export function cheminDocuments(m: { titre: string; jour: string; documentsSeuls: boolean }): string {
-  const annee = m.jour.slice(0, 4);
-  return m.documentsSeuls ? `${annee}/Documents déposés` : `${annee}/${m.jour} ${nomDossierSur(m.titre)}`;
+export function cheminDocuments(m: {
+  titre: string;
+  jour: string;
+  documentsSeuls: boolean;
+  periode: { nom: string; dateDebut: string } | null;
+  categorie: string;
+}): string {
+  const annee = (m.periode?.dateDebut ?? m.jour).slice(0, 4);
+  const periode = m.periode ? nomDossierSur(m.periode.nom) : HORS_PERIODE;
+  return `${nomDossierSur(m.categorie)}/${annee}/${periode}/${m.documentsSeuls ? "Documents déposés" : `${m.jour} ${nomDossierSur(m.titre)}`}`;
 }

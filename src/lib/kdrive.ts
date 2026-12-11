@@ -132,6 +132,31 @@ export async function televerser(c: ConfigKdrive, chemin: string, nom: string, o
   return f.id as number;
 }
 
+/**
+ * **Le dossier d'un chemin** (« 2026/T4 2026/… ») sous le dossier choisi, chaque étage trouvé ou créé.
+ * `memo` garde les identifiants déjà trouvés pendant une même synchronisation.
+ */
+export async function dossierDuChemin(c: ConfigKdrive, chemin: string, memo: Map<string, number> = new Map()): Promise<number> {
+  let parent = c.dossierId;
+  let cle = "";
+  for (const nom of chemin.split("/").filter(Boolean)) {
+    cle = `${cle}/${nom}`;
+    const connu = memo.get(cle);
+    if (connu) {
+      parent = connu;
+      continue;
+    }
+    parent = await sousDossier(c, parent, nom);
+    memo.set(cle, parent);
+  }
+  return parent;
+}
+
+/** **Déplacer** un document rangé vers un autre dossier (un nom déjà pris est renommé). */
+export async function deplacer(c: ConfigKdrive, fileId: number, dossierId: number): Promise<void> {
+  await appel(c, "POST", `/3/drive/${c.driveId}/files/${fileId}/move/${dossierId}`, { body: JSON.stringify({ conflict: "rename" }), type: "application/json" });
+}
+
 /** **Rapatrier** le contenu d'un document. */
 export async function telecharger(c: ConfigKdrive, fileId: number): Promise<Uint8Array> {
   const rep = await appel(c, "GET", `/2/drive/${c.driveId}/files/${fileId}/download`);

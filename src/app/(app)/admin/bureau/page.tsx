@@ -150,7 +150,7 @@ export default async function PageReglagesBureau() {
                     { valeur: "serveur", libelle: "Sur le serveur de l'application" },
                     { valeur: "kdrive", libelle: "Sur le kDrive du club" },
                   ]}
-                  aide={`Sur le kDrive, le serveur ne garde qu'une copie de passage, effacée ${CACHE_KDRIVE_JOURS} jours après la dernière consultation et rapatriée à la demande. Les membres ouvrent toujours les documents depuis l'application, qui vérifie qu'ils leur sont adressés.`}
+                  aide={`Sur le serveur (par défaut, et tant qu'aucun jeton n'est enregistré) : les documents restent sur le disque de l'application, avec la limite d'espace et l'effacement des archives réglés plus haut. Sur le kDrive, le serveur ne garde qu'une copie de passage, effacée ${CACHE_KDRIVE_JOURS} jours après la dernière consultation et rapatriée à la demande. Les membres ouvrent toujours les documents depuis l'application, qui vérifie qu'ils leur sont adressés.`}
                 />
                 <Champ
                   label="Adresse du kDrive du club"
@@ -160,7 +160,7 @@ export default async function PageReglagesBureau() {
                   aide={
                     kdrive
                       ? `Dossier enregistré : « ${kdrive.nomDossier || "sans nom"} ». Laisse vide pour le garder.`
-                      : `Ouvre le kDrive dans ton navigateur et colle l'adresse de la page : les documents iront dans « ${cheminParDefaut(club.nomCourt).join("/")} » (créé dans les documents communs), par année puis par message. Pour un autre dossier, ouvre-le et colle son adresse.`
+                      : `Ouvre le kDrive dans ton navigateur et colle l'adresse de la page : les documents iront dans « ${cheminParDefaut(club.nomCourt).join("/")} » (créé dans les documents communs), par catégorie, année, période puis message. Pour un autre dossier, ouvre-le et colle son adresse.`
                   }
                 />
                 <Champ
@@ -171,8 +171,8 @@ export default async function PageReglagesBureau() {
                   autoComplete="off"
                   aide={
                     kdrive
-                      ? "Un jeton est enregistré (il ne s'affiche jamais). Laisse vide pour le garder."
-                      : "Manager Infomaniak → ton profil → Développeur → Jetons d'API → « Créer un jeton », portée kDrive. Crée-le depuis un compte du club, pas un compte personnel."
+                      ? "Un jeton est enregistré : il ne s'affiche jamais. Laisse vide pour le garder, ou colle un nouveau jeton pour le remplacer (par exemple s'il a expiré)."
+                      : "À quoi il sert : il autorise l'application à déposer les documents du Bureau dans le kDrive du club et à les relire quand quelqu'un les ouvre. Sans jeton, les documents restent sur le serveur de l'application. Pour le créer : manager Infomaniak → ton profil → Développeur → Jetons d'API → « Créer un jeton », scope « drive » seulement, durée illimitée. Il est vérifié, rangé chiffré, et ne s'affiche plus jamais."
                   }
                 />
                 <p className="text-sm text-texte-secondaire">

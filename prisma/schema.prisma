@@ -815,6 +815,9 @@ model DocumentBureau {
   kdriveId      Int?
   /// Dernier essai d'envoi vers le kDrive (réussi ou non) : les envois en échec se reprennent plus tard.
   kdriveEssaiLe DateTime?
+  /// Où le document est rangé sur le kDrive (relatif au dossier choisi) : quand le rangement voulu
+  /// change (période attribuée, titre corrigé), la synchronisation l'y déplace.
+  kdriveChemin  String?
   createdAt     DateTime  @default(now())
 
   message MessageBureau @relation(fields: [messageId], references: [id], onDelete: Cascade)
