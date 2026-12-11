@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
-import { lireDocument, messageExportable } from "@/lib/bureau";
+import { lireDocumentBureau, messageExportable } from "@/lib/bureau";
 import { LIBELLES_CATEGORIE, dispositionDocument, libelleTaille } from "@/lib/bureau-documents";
 import { messageEnHtml, messageEnTexte, nomExport, type MessageExporte } from "@/lib/bureau-export";
 import { formatHorodatage, todayIso } from "@/lib/dates";
@@ -81,7 +81,7 @@ export async function GET(req: NextRequest, { params }: Props) {
           { nom: `${base}.txt`, octets: new TextEncoder().encode(messageEnTexte(contenu, club.nomClub)) },
         ];
   for (const f of fichiers) {
-    const octets = await lireDocument(f.fichier);
+    const octets = await lireDocumentBureau(f);
     if (octets) pieces.push({ nom: format === "pj" ? f.nom : `documents/${f.nom}`, octets: new Uint8Array(octets) });
   }
   const zip = creerZip(pieces);

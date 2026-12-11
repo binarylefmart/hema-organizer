@@ -1,5 +1,5 @@
 import { purgerAffichesOrphelines } from "./affiches";
-import { alerterEspaceBureau, alerterSuppressionsProchaines, publierMessagesProgrammes, purgerMessagesArchives } from "./bureau";
+import { alerterEspaceBureau, alerterSuppressionsProchaines, publierMessagesProgrammes, purgerCacheKdrive, purgerMessagesArchives, synchroniserKdrive } from "./bureau";
 import { purgerEvenementsAnciens } from "./evenements";
 import { purgerRateLimits } from "./auth/rate-limit";
 import { purgeExpiredSessions } from "./auth/session";
@@ -80,6 +80,8 @@ export async function entretienQuotidien(now = new Date()): Promise<{ sessionsPu
   const affichesPurgees = await etape("purge des affiches orphelines", 0, () => purgerAffichesOrphelines(now));
   // Les messages du Bureau archivés au-delà de la conservation réglée, documents compris.
   const messagesBureauPurges = await etape("purge des archives du Bureau", 0, () => purgerMessagesArchives(now));
+  // Les copies de passage des documents rangés sur le kDrive, un mois après leur dernière consultation.
+  await etape("purge des copies du kDrive", 0, () => purgerCacheKdrive(now));
   // Un mois, deux semaines, une semaine puis la veille de l'effacement, le groupe Bureau est prévenu (avec le lien du Drive).
   await etape("alerte d'effacement du Bureau", 0, () => alerterSuppressionsProchaines(now));
   // Le garde-fou d'espace : documents à 80 % / 95 % de leur limite, ou disque presque plein.
@@ -255,5 +257,8 @@ export async function demarrerTaches(): Promise<void> {
   cron.schedule("* * * * *", () => void tickEnvois());
   // Chaque minute aussi : les messages du Bureau programmés partent à l'heure dite.
   cron.schedule("* * * * *", () => void publierMessagesProgrammes());
+  // Tous les quarts d'heure : les documents du Bureau pas encore rangés sur le kDrive (envois en échec,
+  // documents d'avant le choix du kDrive). Sans kDrive choisi, ne fait rien.
+  cron.schedule("*/15 * * * *", () => void synchroniserKdrive());
   console.info(`[taches] planification démarrée (sauvegarde à 03:30, entretien quotidien à 07:00, envois du soir à l'heure réglée — ${fuseauCourant()})`);
 }

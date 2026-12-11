@@ -809,6 +809,12 @@ model DocumentBureau {
   /// gardé en cours, nul = suit son message. C'est ce qui permet de dissocier un document du message.
   archiveManuel Boolean?
   archiveLe     DateTime?
+  /// Le fichier sur le **kDrive du club** quand le Bureau y range ses documents (`src/lib/kdrive.ts`) :
+  /// le serveur n'en garde alors qu'une copie de passage (`fichier`), effacée après un mois sans
+  /// consultation et rapatriée à la demande. Nul = pas (encore) sur le kDrive.
+  kdriveId      Int?
+  /// Dernier essai d'envoi vers le kDrive (réussi ou non) : les envois en échec se reprennent plus tard.
+  kdriveEssaiLe DateTime?
   createdAt     DateTime  @default(now())
 
   message MessageBureau @relation(fields: [messageId], references: [id], onDelete: Cascade)

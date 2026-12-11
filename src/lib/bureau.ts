@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rm, statfs, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, statfs, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { filtrerAccesActif } from "./acces-actif";
 import { dossierAffiches } from "./affiches";
@@ -37,6 +37,8 @@ import { audit } from "./audit";
 import { db } from "./db";
 import { can, personnesDuClub } from "./permissions";
 import { CLES, getSetting, setSetting } from "./settings";
+import { ErreurKdrive, getConfigKdrive, kdriveActif, telecharger, televerser } from "./kdrive";
+import { CACHE_KDRIVE_JOURS, cheminDocuments, REPRISE_KDRIVE_MINUTES } from "./kdrive-regles";
 
 /**
  * **Le Bureau** (`/bureau`) : messages et documents que le **groupe Bureau** de l'association
@@ -237,7 +239,7 @@ export async function purgerMessagesArchives(now = new Date()): Promise<number> 
     getConservationMois(),
     db.messageBureau.findMany({
       where: { statut: "PUBLIE" },
-      select: { id: true, ...COLONNES_ETAT, documents: { select: { id: true, fichier: true, archiveManuel: true, archiveLe: true } } },
+      select: { id: true, ...COLONNES_ETAT, documents: { select: { id: true, fichier: true, kdriveId: true, archiveManuel: true, archiveLe: true } } },
     }),
   ]);
   const jour = todayIso(now);
@@ -246,21 +248,21 @@ export async function purgerMessagesArchives(now = new Date()): Promise<number> 
     return d !== null && d <= jour;
   };
   const messagesEchus: string[] = [];
-  const docsEchus: { id: string; fichier: string }[] = [];
-  const fichiersDesMessages: string[] = [];
+  const docsEchus: { id: string; fichier: string; kdriveId: number | null }[] = [];
+  const fichiersDesMessages: { fichier: string; kdriveId: number | null }[] = [];
   for (const m of messages) {
     const etat = etatDe(m, jour);
     const etatsDocs = m.documents.map((d) => ({ d, e: etatDocDe(etat, d, jour) }));
     if (echu(etat) && etatsDocs.every(({ e }) => e.archive)) {
       messagesEchus.push(m.id);
-      fichiersDesMessages.push(...m.documents.map((d) => d.fichier));
+      fichiersDesMessages.push(...m.documents);
       continue;
     }
     for (const { d, e } of etatsDocs) if (echu(e)) docsEchus.push(d);
   }
   if (messagesEchus.length > 0) await db.messageBureau.deleteMany({ where: { id: { in: messagesEchus } } });
   if (docsEchus.length > 0) await db.documentBureau.deleteMany({ where: { id: { in: docsEchus.map((d) => d.id) } } });
-  await effacerFichiersOrphelins([...fichiersDesMessages, ...docsEchus.map((d) => d.fichier)]);
+  await effacerFichiersOrphelins([...fichiersDesMessages, ...docsEchus]);
   return messagesEchus.length + docsEchus.length;
 }
 
@@ -320,7 +322,8 @@ export async function setLimiteMo(mo: number): Promise<void> {
  * place libre sur le disque du serveur (`null` si le système ne sait pas la dire).
  */
 export async function espaceDocuments(): Promise<{ utilise: number; limiteMo: number; libreDisque: number | null }> {
-  const [agg, limiteMo] = await Promise.all([db.documentBureau.aggregate({ _sum: { taille: true } }), getLimiteMo()]);
+  // Un document rangé sur le kDrive ne pèse plus sur le serveur (sa copie de passage s'efface seule).
+  const [agg, limiteMo] = await Promise.all([db.documentBureau.aggregate({ _sum: { taille: true }, where: { kdriveId: null } }), getLimiteMo()]);
   let libreDisque: number | null = null;
   try {
     const dossier = dossierDocuments();
@@ -374,6 +377,100 @@ export async function enregistrerDocument(octets: Uint8Array, extension: string)
   return nom;
 }
 
+/**
+ * **Lire un document du Bureau**, où qu'il soit : la copie du serveur d'abord (son heure est rafraîchie,
+ * c'est elle que la purge regarde), sinon le kDrive — d'où il est rapatrié et gardé un mois.
+ */
+export async function lireDocumentBureau(doc: { fichier: string; kdriveId: number | null }): Promise<Buffer | null> {
+  const local = await lireDocument(doc.fichier);
+  if (local) {
+    const maintenant = new Date();
+    if (doc.kdriveId !== null) await utimes(path.join(dossierDocuments(), doc.fichier), maintenant, maintenant).catch(() => undefined);
+    return local;
+  }
+  if (doc.kdriveId === null || !NOM_FICHIER_DOCUMENT.test(doc.fichier)) return null;
+  const config = await getConfigKdrive();
+  if (!config) return null;
+  try {
+    const octets = await telecharger(config, doc.kdriveId);
+    const dossier = dossierDocuments();
+    await mkdir(dossier, { recursive: true, mode: 0o750 });
+    await writeFile(path.join(dossier, doc.fichier), octets, { mode: 0o640 }).catch(() => undefined);
+    return Buffer.from(octets);
+  } catch (e) {
+    console.error("[bureau] document introuvable sur le kDrive", doc.kdriveId, e instanceof ErreurKdrive ? e.message : "");
+    return null;
+  }
+}
+
+/**
+ * **Ranger sur le kDrive** les documents qui n'y sont pas encore (le Bureau a choisi le kDrive) : ceux
+ * d'un message qu'on vient d'envoyer, ou — toutes les quinze minutes — les envois en échec et les
+ * documents d'avant le choix du kDrive. Un essai par document et par quart d'heure au plus.
+ * Ne lève jamais ; rend le nombre de documents rangés.
+ */
+export async function synchroniserKdrive(options: { messageId?: string; max?: number } = {}, now = new Date()): Promise<number> {
+  try {
+    const config = await kdriveActif();
+    if (!config) return 0;
+    const docs = await db.documentBureau.findMany({
+      where: {
+        kdriveId: null,
+        ...(options.messageId
+          ? { messageId: options.messageId }
+          : { OR: [{ kdriveEssaiLe: null }, { kdriveEssaiLe: { lt: new Date(now.getTime() - REPRISE_KDRIVE_MINUTES * 60_000) } }] }),
+      },
+      select: { id: true, nom: true, fichier: true, message: { select: { titre: true, publieLe: true, createdAt: true, documentsSeuls: true } } },
+      orderBy: { createdAt: "asc" },
+      take: options.max ?? 20,
+    });
+    let ranges = 0;
+    for (const d of docs) {
+      const octets = await lireDocument(d.fichier);
+      if (!octets) continue;
+      try {
+        const chemin = cheminDocuments({ titre: d.message.titre, jour: todayIso(d.message.publieLe ?? d.message.createdAt), documentsSeuls: d.message.documentsSeuls });
+        const kdriveId = await televerser(config, chemin, d.nom, new Uint8Array(octets));
+        await db.documentBureau.update({ where: { id: d.id }, data: { kdriveId, kdriveEssaiLe: now } });
+        ranges++;
+      } catch (e) {
+        console.error("[bureau] envoi au kDrive en échec, repris plus tard", d.id, e instanceof ErreurKdrive ? e.message : "");
+        await db.documentBureau.update({ where: { id: d.id }, data: { kdriveEssaiLe: now } }).catch(() => undefined);
+      }
+    }
+    return ranges;
+  } catch (e) {
+    console.error("[bureau] synchronisation du kDrive : échec non bloquant", e);
+    return 0;
+  }
+}
+
+/**
+ * **Entretien** : efface du serveur les copies de passage des documents rangés sur le kDrive, après
+ * {@link CACHE_KDRIVE_JOURS} jours sans consultation. Un fichier qu'un document attend encore d'envoyer
+ * (ou d'avant le kDrive) n'est jamais touché. Ne lève jamais.
+ */
+export async function purgerCacheKdrive(now = new Date()): Promise<number> {
+  let effaces = 0;
+  try {
+    const dossier = dossierDocuments();
+    const fichiers = await readdir(dossier).catch(() => [] as string[]);
+    const limite = now.getTime() - CACHE_KDRIVE_JOURS * 24 * 3600 * 1000;
+    for (const fichier of fichiers) {
+      if (!NOM_FICHIER_DOCUMENT.test(fichier)) continue;
+      const st = await stat(path.join(dossier, fichier)).catch(() => null);
+      if (!st || st.mtime.getTime() > limite) continue;
+      const [tous, sansKdrive] = await Promise.all([db.documentBureau.count({ where: { fichier } }), db.documentBureau.count({ where: { fichier, kdriveId: null } })]);
+      if (tous === 0 || sansKdrive > 0) continue;
+      await rm(path.join(dossier, fichier), { force: true });
+      effaces++;
+    }
+  } catch (e) {
+    console.error("[bureau] purge des copies du kDrive : échec non bloquant", e);
+  }
+  return effaces;
+}
+
 /** Lit un document par son nom de fichier (validé avant tout accès au disque). */
 export async function lireDocument(fichier: string): Promise<Buffer | null> {
   if (!NOM_FICHIER_DOCUMENT.test(fichier)) return null;
@@ -386,10 +483,11 @@ export async function lireDocument(fichier: string): Promise<Buffer | null> {
 
 /**
  * Efface du disque les fichiers que plus aucun document ne référence (le même contenu peut être
- * joint à deux messages : on ne l'efface qu'au dernier). Ne lève jamais.
+ * joint à deux messages : on ne l'efface qu'au dernier). **Le kDrive n'est jamais touché** : les
+ * documents qui y sont rangés y restent, c'est l'archive du club. Ne lève jamais.
  */
-export async function effacerFichiersOrphelins(fichiers: readonly string[]): Promise<void> {
-  for (const fichier of new Set(fichiers)) {
+export async function effacerFichiersOrphelins(docs: readonly { fichier: string; kdriveId?: number | null }[]): Promise<void> {
+  for (const fichier of new Set(docs.map((d) => d.fichier))) {
     try {
       if (!NOM_FICHIER_DOCUMENT.test(fichier)) continue;
       if ((await db.documentBureau.count({ where: { fichier } })) > 0) continue;
@@ -758,7 +856,7 @@ export async function nombreMessagesNonLus(userId: string, now = new Date()): Pr
 export async function documentLisible(user: CurrentUser, documentId: string) {
   const doc = await db.documentBureau.findUnique({
     where: { id: documentId },
-    select: { id: true, nom: true, type: true, taille: true, fichier: true, messageId: true, message: { select: { statut: true } } },
+    select: { id: true, nom: true, type: true, taille: true, fichier: true, kdriveId: true, messageId: true, message: { select: { statut: true } } },
   });
   if (!doc) return null;
   if (can(user, "bureau.envoyer")) return doc;
@@ -797,7 +895,7 @@ export async function messageExportable(user: CurrentUser, messageId: string) {
   const m = lisibles.find((x) => x.id === messageId);
   if (!m) return null;
   if (m.statut !== "PUBLIE" && !can(user, "bureau.envoyer")) return null;
-  const fichiers = await db.documentBureau.findMany({ where: { messageId }, select: { id: true, nom: true, fichier: true }, orderBy: { createdAt: "asc" } });
+  const fichiers = await db.documentBureau.findMany({ where: { messageId }, select: { id: true, nom: true, fichier: true, kdriveId: true }, orderBy: { createdAt: "asc" } });
   return { message: m, fichiers };
 }
 

@@ -2,6 +2,18 @@
 
 Ce que chaque version change, rédigé depuis l'historique du dépôt à chaque publication.
 
+## 0.96.0
+
+### Nouveautés
+
+- **bureau** : kDrive — dossier par défaut HEMA_Organizer/Documents_Association
+- **bureau** : kDrive — jamais d'effacement, l'adresse du kDrive suffit
+- **bureau** : documents rangés sur le kDrive du club, au choix
+
+### Autres changements
+
+- **etat** : v0.95.1 publiée
+
 ## 0.95.1
 
 ### Corrections

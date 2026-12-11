@@ -4,7 +4,11 @@ import { requirePermission } from "@/lib/auth/current-user";
 import { espaceDocuments, etatBureau, getReglagesBureau } from "@/lib/bureau";
 import { CONSERVATIONS_MOIS, LIMITES_MO, libelleLimite } from "@/lib/bureau-archives";
 import { CANAUX_BUREAU, LIBELLES_CANAL_BUREAU, libelleTaille } from "@/lib/bureau-documents";
-import { enregistrerReglagesBureau } from "@/actions/bureau";
+import { enregistrerReglagesBureau, enregistrerStockageBureau } from "@/actions/bureau";
+import { db } from "@/lib/db";
+import { getConfigKdrive, getStockage } from "@/lib/kdrive";
+import { CACHE_KDRIVE_JOURS, cheminParDefaut } from "@/lib/kdrive-regles";
+import { identite } from "@/lib/identite";
 import { Carte } from "@/components/ui/Carte";
 import { Case, Champ } from "@/components/ui/Champ";
 import { ChampListe } from "@/components/ui/ChampListe";
@@ -26,7 +30,16 @@ const libelleConservation = (m: number) =>
  */
 export default async function PageReglagesBureau() {
   await requirePermission("settings.technical");
-  const [r, etat, espace] = await Promise.all([getReglagesBureau(), etatBureau(), espaceDocuments()]);
+  const [r, etat, espace, stockage, kdrive, surKdrive, enAttente, club] = await Promise.all([
+    getReglagesBureau(),
+    etatBureau(),
+    espaceDocuments(),
+    getStockage(),
+    getConfigKdrive(),
+    db.documentBureau.count({ where: { kdriveId: { not: null } } }),
+    db.documentBureau.count({ where: { kdriveId: null } }),
+    identite(),
+  ]);
   const limite = espace.limiteMo * 1024 * 1024;
   const pourcent = Math.min(100, Math.round((espace.utilise / limite) * 100));
   return (
@@ -124,6 +137,54 @@ export default async function PageReglagesBureau() {
         }
         droite={
           <>
+            {/* **Où vivent les documents** : le serveur, ou le kDrive du club (le serveur n'en garde alors
+                qu'une copie de passage). Un formulaire à part : il porte un secret et exige un code récent. */}
+            <Carte titre="Stockage des documents" id="stockage">
+              <FormulaireAction action={enregistrerStockageBureau} bouton="Enregistrer le stockage">
+                <ChampListe
+                  label="Où ranger les documents du Bureau"
+                  name="stockage"
+                  id="stockage-choix"
+                  valeur={stockage}
+                  entrees={[
+                    { valeur: "serveur", libelle: "Sur le serveur de l'application" },
+                    { valeur: "kdrive", libelle: "Sur le kDrive du club" },
+                  ]}
+                  aide={`Sur le kDrive, le serveur ne garde qu'une copie de passage, effacée ${CACHE_KDRIVE_JOURS} jours après la dernière consultation et rapatriée à la demande. Les membres ouvrent toujours les documents depuis l'application, qui vérifie qu'ils leur sont adressés.`}
+                />
+                <Champ
+                  label="Adresse du kDrive du club"
+                  name="lienDossier"
+                  id="lienDossier"
+                  placeholder="https://ksuite.infomaniak.com/kdrive/app/drive/…"
+                  aide={
+                    kdrive
+                      ? `Dossier enregistré : « ${kdrive.nomDossier || "sans nom"} ». Laisse vide pour le garder.`
+                      : `Ouvre le kDrive dans ton navigateur et colle l'adresse de la page : les documents iront dans « ${cheminParDefaut(club.nomCourt).join("/")} » (créé dans les documents communs), par année puis par message. Pour un autre dossier, ouvre-le et colle son adresse.`
+                  }
+                />
+                <Champ
+                  label="Jeton d'accès Infomaniak"
+                  name="jeton"
+                  id="jeton"
+                  type="password"
+                  autoComplete="off"
+                  aide={
+                    kdrive
+                      ? "Un jeton est enregistré (il ne s'affiche jamais). Laisse vide pour le garder."
+                      : "Manager Infomaniak → ton profil → Développeur → Jetons d'API → « Créer un jeton », portée kDrive. Crée-le depuis un compte du club, pas un compte personnel."
+                  }
+                />
+                <p className="text-sm text-texte-secondaire">
+                  Rien n&apos;est jamais effacé du kDrive : c&apos;est l&apos;archive du club, même quand un message est effacé de l&apos;application. Changer ces réglages
+                  redemande ton code.
+                </p>
+                <p className="text-sm">
+                  Sur le kDrive : <strong>{surKdrive}</strong> document{surKdrive > 1 ? "s" : ""} · sur le serveur seulement : <strong>{enAttente}</strong>
+                  {stockage === "kdrive" && enAttente > 0 ? " (ils y partent peu à peu, toutes les quinze minutes)" : ""}.
+                </p>
+              </FormulaireAction>
+            </Carte>
             <Carte titre="Le groupe Bureau">
               {etat.groupe.length === 0 ? (
                 <p className="font-semibold text-rouge">Personne n&apos;est du groupe Bureau : personne ne peut écrire depuis la page Bureau.</p>

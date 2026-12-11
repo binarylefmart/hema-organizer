@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
-import { AccesRefuse, assertPermission, requireUser, type CurrentUser } from "@/lib/auth/current-user";
+import { AccesRefuse, assertPermission, exigerReauth, requireUser, type CurrentUser } from "@/lib/auth/current-user";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import {
   effacerFichiersOrphelins,
@@ -23,6 +23,7 @@ import {
   setLimiteMo,
   setLienDrive,
   setReglagesBureau,
+  synchroniserKdrive,
 } from "@/lib/bureau";
 import { CONSERVATIONS_MOIS, LIMITES_MO, refusEspace } from "@/lib/bureau-archives";
 import {
@@ -51,6 +52,9 @@ import { caseCochee, champ, type FormState } from "@/lib/form";
 import { notifierReponseBureau, relancerConfirmations, type BilanMessage } from "@/lib/notifications/bureau";
 import { creerReunion } from "@/lib/reunions";
 import { CHAMPS_REUNION, lireReglagesReunion, type ReglagesReunion } from "@/lib/reunions-regles";
+import { dossierParDefaut, getConfigKdrive, setConfigKdrive, setStockage, verifierKdrive } from "@/lib/kdrive";
+import { cheminParDefaut, lireLienDossier } from "@/lib/kdrive-regles";
+import { identite } from "@/lib/identite";
 
 /**
  * **Le Bureau** (`/bureau`) : envoyer un message — avec ou sans documents — à tout le club, aux
@@ -161,7 +165,7 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
   const repris = brouillonId
     ? await db.messageBureau.findUnique({
         where: { id: brouillonId },
-        select: { id: true, statut: true, reunion: { select: { id: true } }, documents: { select: { id: true, nom: true, taille: true, fichier: true } } },
+        select: { id: true, statut: true, reunion: { select: { id: true } }, documents: { select: { id: true, nom: true, taille: true, fichier: true, kdriveId: true } } },
       })
     : null;
   if (brouillonId && (!repris || repris.statut === "PUBLIE")) return { erreur: "Ce brouillon n'existe plus, ou il a déjà été publié." };
@@ -218,7 +222,7 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
     // Le brouillon repris devient la réunion : il n'a plus de raison d'attendre dans la liste.
     if (repris) {
       await db.messageBureau.delete({ where: { id: repris.id } });
-      await effacerFichiersOrphelins(repris.documents.map((d) => d.fichier));
+      await effacerFichiersOrphelins(repris.documents);
     }
     await audit(user, "reunion.creee", reunionId, { titre: lu.data.titre, date: reglages.jour, heureDebut: reglages.debut, lieu: reglages.lieu, convoques: destinataires.length, sansMessage: true });
     // Sans message, rien ne part : c'est la publication d'un message qui prévient, jamais la réunion.
@@ -279,7 +283,9 @@ export async function envoyerMessageBureau(_prev: FormState, fd: FormData): Prom
         data: { auteurId: user.id, ...donnees, destinataires: { create: choixEnBase }, documents: { create: nouveauxDocuments } },
         select: { id: true },
       });
-  if (retires.length > 0) await effacerFichiersOrphelins(retires.map((d) => d.fichier));
+  if (retires.length > 0) await effacerFichiersOrphelins(retires);
+  // Le kDrive choisi : les documents y partent tout de suite, sans faire attendre l'écran (repris sinon).
+  if (nouveauxDocuments.length > 0) void synchroniserKdrive({ messageId: message.id });
   const trace = {
     titre: lu.data.titre,
     cible,
@@ -648,12 +654,12 @@ export async function supprimerMessageBureau(messageId: string): Promise<FormSta
   if (typeof messageId !== "string" || messageId.length > 64) return { erreur: "Message introuvable." };
   const m = await db.messageBureau.findUnique({
     where: { id: messageId },
-    select: { id: true, titre: true, auteurId: true, documents: { select: { fichier: true, nom: true } }, _count: { select: { destinataires: true } } },
+    select: { id: true, titre: true, auteurId: true, documents: { select: { fichier: true, nom: true, kdriveId: true } }, _count: { select: { destinataires: true } } },
   });
   if (!m) return { erreur: "Message introuvable." };
   if (!peutSupprimerMessage(user, m.auteurId)) return { erreur: "Seul son auteur ou le bureau peut effacer ce message." };
   await db.messageBureau.delete({ where: { id: m.id } });
-  await effacerFichiersOrphelins(m.documents.map((d) => d.fichier));
+  await effacerFichiersOrphelins(m.documents);
   await audit(user, "bureau.message_supprime", m.id, { titre: m.titre, documents: m.documents.map((d) => d.nom), destinataires: m._count.destinataires });
   revalidatePath("/bureau");
   return { succes: "Message effacé." };
@@ -774,6 +780,7 @@ export async function deposerDocumentsBureau(_prev: FormState, fd: FormData): Pr
     cibleId = porteur.id;
   }
   await audit(user, "bureau.documents_ajoutes", cibleId, { titre, seuls: !existant, cible: existant ? undefined : cible, documents: noms });
+  void synchroniserKdrive({ messageId: cibleId });
   revalidatePath("/bureau");
   revalidatePath("/bureau/fil");
   revalidatePath(`/bureau/message/${cibleId}`);
@@ -783,5 +790,58 @@ export async function deposerDocumentsBureau(_prev: FormState, fd: FormData): Pr
     succes: existant
       ? `${n} document${pluriel} joint${pluriel} à « ${titre} ».`
       : `${n} document${pluriel} déposé${pluriel} pour : ${LIBELLES_CIBLE[cible as CibleMessage].toLowerCase()}.`,
+  };
+}
+
+/**
+ * **Où ranger les documents du Bureau** (*Espace admin → Bureau*) : le serveur, ou le **kDrive du club**
+ * — l'adresse du kDrive (ou d'un dossier : sans dossier, `HEMA_Organizer/Documents_Association` est
+ * trouvé ou créé dans les documents communs), et un jeton d'API Infomaniak (portée kDrive) vérifié **avant**
+ * d'être enregistré, chiffré, jamais réaffiché. Rien n'est jamais effacé du kDrive. Choisir le kDrive y range aussi, peu à peu, les
+ * documents déjà sur le serveur. Exige un code récent : le jeton ouvre le Drive du club.
+ */
+export async function enregistrerStockageBureau(_prev: FormState, fd: FormData): Promise<FormState> {
+  let user: CurrentUser;
+  try {
+    user = await assertPermission("settings.technical");
+  } catch (e) {
+    return refus(e);
+  }
+  await exigerReauth(user, "/admin/bureau");
+  const stockage = champ(fd, "stockage") === "kdrive" ? "kdrive" : "serveur";
+  const lien = champ(fd, "lienDossier").trim();
+  const jetonSaisi = champ(fd, "jeton").trim();
+  const actuel = await getConfigKdrive();
+  let config = actuel;
+  let jetonChange = false;
+  if (lien || jetonSaisi) {
+    const lu = lien ? lireLienDossier(lien) : actuel ? { driveId: actuel.driveId, dossierId: actuel.dossierId } : null;
+    if (!lu) return { erreur: "Colle l'adresse de ton kDrive, telle que le navigateur l'affiche (elle contient …/drive/<numéro>…).", erreurs: { lienDossier: "Adresse du kDrive attendue." } };
+    const jeton = jetonSaisi || actuel?.jeton || "";
+    if (!jeton) return { erreur: "Colle le jeton d'accès Infomaniak.", erreurs: { jeton: "Jeton attendu." } };
+    if (jeton.length > 400) return { erreur: "Ce jeton est trop long pour en être un.", erreurs: { jeton: "Jeton invalide." } };
+    let dossierId = lu.dossierId;
+    if (dossierId === null) {
+      const d = await dossierParDefaut({ jeton, driveId: lu.driveId }, cheminParDefaut((await identite()).nomCourt));
+      if (!d.ok) return { erreur: `Accès au kDrive refusé : ${d.raison}`, erreurs: { jeton: d.raison } };
+      dossierId = d.dossierId;
+    }
+    const dossier = { driveId: lu.driveId, dossierId };
+    const v = await verifierKdrive({ jeton, ...dossier });
+    if (!v.ok) return { erreur: `Accès au kDrive refusé : ${v.raison}`, erreurs: { [lien ? "lienDossier" : "jeton"]: v.raison } };
+    config = { jeton, ...dossier, nomDossier: v.nomDossier };
+    jetonChange = Boolean(jetonSaisi);
+    await setConfigKdrive(config);
+  }
+  if (stockage === "kdrive" && !config) return { erreur: "Règle d'abord l'accès au kDrive : le lien du dossier et le jeton.", erreurs: { lienDossier: "Lien attendu." } };
+  await setStockage(stockage);
+  await audit(user, "bureau.stockage", null, { stockage, dossier: config?.nomDossier ?? null, driveId: config?.driveId ?? null, jetonChange });
+  if (stockage === "kdrive") void synchroniserKdrive({ max: 50 });
+  revalidatePath("/admin/bureau");
+  return {
+    succes:
+      stockage === "kdrive"
+        ? `Les documents du Bureau vont sur le kDrive (dossier « ${config?.nomDossier || "?"} »). Ceux déjà sur le serveur y partent peu à peu.`
+        : "Les documents du Bureau restent sur le serveur.",
   };
 }

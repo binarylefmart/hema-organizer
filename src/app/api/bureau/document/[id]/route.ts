@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { documentLisible, lireDocument } from "@/lib/bureau";
+import { documentLisible, lireDocumentBureau } from "@/lib/bureau";
 import { dispositionDocument } from "@/lib/bureau-documents";
 
 export const runtime = "nodejs";
@@ -27,7 +27,7 @@ export async function GET(req: Request, { params }: Props) {
   if (typeof id !== "string" || id.length > 64) return introuvable();
   const doc = await documentLisible(user, id);
   if (!doc) return introuvable();
-  const octets = await lireDocument(doc.fichier);
+  const octets = await lireDocumentBureau(doc);
   if (!octets) return introuvable();
   // `?telecharger=1` (la flèche à côté du fichier) : toujours en pièce jointe, même un PDF.
   const forcer = new URL(req.url).searchParams.get("telecharger") === "1";
